@@ -2,9 +2,14 @@ name: Générer l’APK Android
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag de Release (ex. briefly-v1.0.1)"
+        required: true
+        default: "briefly-v1.0.1"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-apk:
@@ -16,7 +21,7 @@ jobs:
       - name: Configurer Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Configurer Java
         uses: actions/setup-java@v4
@@ -24,22 +29,62 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Configurer le SDK Android
+        uses: android-actions/setup-android@v3
+
       - name: Installer les dépendances Expo
         working-directory: mobile
-        run: npm install
+        run: npm ci
 
       - name: Générer le projet Android natif
         working-directory: mobile
-        run: npx expo prebuild --platform android --no-install --non-interactive
+        run: npx expo prebuild --platform android --no-install
 
-      - name: Compiler l’APK installable
+      - name: Compiler l’APK autonome signé pour test
         working-directory: mobile/android
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleRelease
+
+      - name: Vérifier le binaire, le bundle et la signature APK
+        run: |
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk briefly.apk
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          apk = Path("briefly.apk")
+          if not zipfile.is_zipfile(apk):
+              raise SystemExit("Le build n’a pas produit une archive APK.")
+          with zipfile.ZipFile(apk) as package:
+              names = set(package.namelist())
+              required = {
+                  "AndroidManifest.xml",
+                  "classes.dex",
+                  "assets/index.android.bundle",
+              }
+              missing = required - names
+              if missing:
+                  raise SystemExit(f"APK incomplet, fichiers absents: {sorted(missing)}")
+              bad_member = package.testzip()
+              if bad_member:
+                  raise SystemExit(f"Archive APK corrompue: {bad_member}")
+          print(f"APK autonome valide: {apk.stat().st_size} octets")
+          PY
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$apksigner"
+          "$apksigner" verify --verbose briefly.apk
 
       - name: Publier l’APK comme artefact téléchargeable
         uses: actions/upload-artifact@v4
         with:
           name: Briefly-Android-APK
-          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          path: briefly.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publier la Release Android
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: Briefly ${{ inputs.release_tag }}
+          generate_release_notes: true
+          files: briefly.apk

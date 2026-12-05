@@ -1,6 +1,6 @@
 # Briefly
 
-Briefly est un projet multiplateforme composé d’une application Expo pour Android et iOS, et d’un site statique responsive pour orienter les visiteurs vers les distributions mobiles. L’application livrée ici est un écran d’accueil visuel (« Bienvenue ») ; aucun flux d’actualité ni service backend n’est inclus.
+Briefly est un projet multiplateforme composé d’une application Expo pour Android et iOS, et d’un site statique responsive pour orienter les visiteurs vers les distributions mobiles. L’application livrée ici est un écran d’accueil visuel (« Bonjour ») ; aucun flux d’actualité ni service backend n’est inclus.
 
 ## Architecture
 
@@ -62,14 +62,14 @@ Les tests utilisent le runner natif `node:test` et couvrent la détection Androi
 
 ### APK Android sans compte Expo (compilation GitHub Actions)
 
-Le workflow **Générer l’APK Android** compile une version de test installable sans compte Expo ni installation de Node.js sur votre ordinateur :
+Le workflow **Générer l’APK Android** compile une application Expo autonome et installable sans compte Expo ni installation de Node.js sur votre ordinateur :
 
 1. Ouvrez l’onglet **Actions** du dépôt GitHub.
 2. Sélectionnez **Générer l’APK Android**, puis **Run workflow** sur la branche `master`.
 3. À la fin du workflow, ouvrez son exécution, puis téléchargez l’artefact **Briefly-Android-APK**.
-4. Décompressez l’archive téléchargée pour obtenir `app-debug.apk`.
+4. Téléchargez `briefly.apk` depuis l’artefact ou la Release `briefly-v1.0.1`.
 
-Cette APK de débogage est signée avec la clé de test générée par Android. Elle convient à l’installation manuelle sur un appareil Android, mais pas à une publication Google Play. Une publication Play Store exige une version de production signée avec une clé de publication. Un APK Android ne peut pas être installé sur iOS.
+Le workflow construit la variante Android `release`, qui inclut le bundle JavaScript, puis vérifie la présence du manifeste, du code DEX, du bundle, l’intégrité de l’archive et la signature. L’APK est signée avec une clé de test générée par le build : elle convient à l’installation manuelle, mais pas à une publication Google Play. Si vous avez installé la version précédente et que la clé de signature diffère, désinstallez-la d’abord. Une publication Play Store exige une signature de production. Un APK Android ne peut pas être installé sur iOS.
 
 ### APK Android de test
 

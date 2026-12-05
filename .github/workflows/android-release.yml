@@ -5,6 +5,11 @@ on:
     tags:
       - "briefly-v*"
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag de la version APK (ex. briefly-v1.0.1)"
+        required: true
+        default: "briefly-v1.0.1"
 
 permissions:
   contents: write
@@ -16,20 +21,50 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - uses: expo/expo-github-action@v8
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
+      - name: Configurer le projet EAS
+        working-directory: mobile
+        run: eas project:init --non-interactive --json
       - name: Construire avec EAS Build
         working-directory: mobile
         run: eas build --platform android --profile preview --non-interactive --wait
       - name: Télécharger l’APK généré
         working-directory: mobile
         run: eas build:download --platform android --latest --path ../briefly.apk
+      - name: Vérifier qu’il s’agit d’un APK installable
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          apk = Path("briefly.apk")
+          if not apk.is_file() or apk.stat().st_size == 0:
+              raise SystemExit("Le build n’a pas produit de fichier APK.")
+          if not zipfile.is_zipfile(apk):
+              raise SystemExit("Le téléchargement EAS n’est pas une archive APK.")
+          with zipfile.ZipFile(apk) as package:
+              names = set(package.namelist())
+              required = {
+                  "AndroidManifest.xml",
+                  "classes.dex",
+                  "assets/index.android.bundle",
+              }
+              missing = required - names
+              if missing:
+                  raise SystemExit(f"APK incomplet, fichiers absents: {sorted(missing)}")
+              bad_member = package.testzip()
+              if bad_member:
+                  raise SystemExit(f"Archive APK corrompue: {bad_member}")
+          print(f"APK valide: {apk.stat().st_size} octets")
+          PY
       - name: Publier la Release GitHub
         uses: softprops/action-gh-release@v2
         with:
-          name: Briefly ${{ github.ref_name }}
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          name: Briefly ${{ inputs.release_tag || github.ref_name }}
           generate_release_notes: true
           files: briefly.apk

@@ -75,7 +75,9 @@ export default function App() {
             Briefly
           </Text>
           <View style={styles.accent} />
-          <Text style={styles.welcome}>Bienvenue</Text>
+          <Text style={styles.welcome} accessibilityRole="header">
+            Bonjour
+          </Text>
           <Text style={styles.tagline}>Toute l’actualité. À l’essentiel.</Text>
         </View>
         <Text style={styles.platformNote}>

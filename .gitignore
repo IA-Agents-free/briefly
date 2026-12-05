@@ -3,6 +3,8 @@ node_modules/
 .expo/
 dist/
 npm-debug.log*
+/mobile/android/
+/mobile/ios/
 
 # EAS local state and credentials
 .eas/
