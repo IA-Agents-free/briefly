@@ -29,9 +29,6 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Configurer le SDK Android
-        uses: android-actions/setup-android@v3
-
       - name: Installer les dépendances Expo
         working-directory: mobile
         run: npm ci
