@@ -2,7 +2,7 @@ name: Publier le site Briefly
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
     paths:
       - "website/**"
       - "assets/**"
