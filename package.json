@@ -1,6 +1,7 @@
 {
   "name": "briefly-project",
   "private": true,
+  "type": "module",
   "scripts": {
     "install:mobile": "npm install --prefix mobile",
     "dev:mobile": "npm --prefix mobile start",

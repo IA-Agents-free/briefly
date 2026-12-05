@@ -9,7 +9,11 @@ export function getDownloadUrl(platform, config = {}) {
 
   try {
     const url = new URL(value.trim());
-    return url.protocol === "https:" ? url.href : null;
+    const hasPlaceholder = /^(OWNER|REPOSITORY|REMPLACER|VOTRE-CODE)$/i;
+    if (url.protocol !== "https:" || url.pathname.split("/").some((part) => hasPlaceholder.test(part))) {
+      return null;
+    }
+    return url.href;
   } catch {
     return null;
   }

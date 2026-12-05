@@ -26,7 +26,11 @@ test("rejects malformed, non-HTTPS and placeholder links", () => {
   assert.equal(getDownloadUrl("ios", { iosStoreUrl: "http://example.test/app" }), null);
   assert.equal(
     getDownloadUrl("android", { androidApkUrl: "https://github.com/OWNER/REPOSITORY/releases/download/v1/briefly.apk" }),
-    "https://github.com/OWNER/REPOSITORY/releases/download/v1/briefly.apk",
+    null,
+  );
+  assert.equal(
+    getDownloadUrl("ios", { iosStoreUrl: "https://testflight.apple.com/join/REMPLACER" }),
+    null,
   );
 });
 
