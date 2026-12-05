@@ -60,6 +60,17 @@ Les tests utilisent le runner natif `node:test` et couvrent la détection Androi
 
 ## Distribution Android et iOS
 
+### APK Android sans compte Expo (compilation GitHub Actions)
+
+Le workflow **Générer l’APK Android** compile une version de test installable sans compte Expo ni installation de Node.js sur votre ordinateur :
+
+1. Ouvrez l’onglet **Actions** du dépôt GitHub.
+2. Sélectionnez **Générer l’APK Android**, puis **Run workflow** sur la branche `master`.
+3. À la fin du workflow, ouvrez son exécution, puis téléchargez l’artefact **Briefly-Android-APK**.
+4. Décompressez l’archive téléchargée pour obtenir `app-debug.apk`.
+
+Cette APK de débogage est signée avec la clé de test générée par Android. Elle convient à l’installation manuelle sur un appareil Android, mais pas à une publication Google Play. Une publication Play Store exige une version de production signée avec une clé de publication. Un APK Android ne peut pas être installé sur iOS.
+
 ### APK Android de test
 
 Installez EAS CLI (ou utilisez `npx`), authentifiez-vous, puis configurez le projet EAS une seule fois :
