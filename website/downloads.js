@@ -26,6 +26,7 @@ export function detectPlatform(userAgent = "", platform = "", touchPoints = 0) {
   return null;
 }
 
+if (typeof window !== "undefined" && typeof document !== "undefined") {
 const config = window.BRIEFLY_CONFIG || {};
 const platformMessage = document.querySelector("#platform-message");
 const primaryButton = document.querySelector("#primary-download");
@@ -102,4 +103,5 @@ if (animation && staticLogo) {
   } else if (animation.error || animation.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
     showStaticLogo();
   }
+}
 }
