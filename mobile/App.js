@@ -113,14 +113,14 @@ export default function App() {
     AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
       if (!active) return;
       setReduceMotion(enabled);
-      if (enabled) setShowIntro(false);
+    }).catch((preferenceError) => {
+      console.warn("Could not read the reduced-motion preference.", preferenceError);
     });
 
     const subscription = AccessibilityInfo.addEventListener(
       "reduceMotionChanged",
       (enabled) => {
         setReduceMotion(enabled);
-        if (enabled) setShowIntro(false);
       },
     );
     return () => {
@@ -130,7 +130,18 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (showIntro && !reduceMotion) {
+    if (!showIntro) return undefined;
+
+    if (reduceMotion) {
+      logoOpacity.stopAnimation();
+      logoScale.stopAnimation();
+      titleOpacity.stopAnimation();
+      titleOffset.stopAnimation();
+      logoOpacity.setValue(1);
+      logoScale.setValue(1);
+      titleOpacity.setValue(1);
+      titleOffset.setValue(0);
+    } else {
       Animated.sequence([
         Animated.parallel([
           Animated.timing(logoOpacity, { toValue: 1, duration: 500, useNativeDriver: true }),
@@ -142,10 +153,10 @@ export default function App() {
           Animated.spring(titleOffset, { toValue: 0, friction: 8, useNativeDriver: true }),
         ]),
       ]).start();
-      const timer = setTimeout(() => setShowIntro(false), 2700);
-      return () => clearTimeout(timer);
     }
-    return undefined;
+
+    const timer = setTimeout(() => setShowIntro(false), 3500);
+    return () => clearTimeout(timer);
   }, [logoOpacity, logoScale, reduceMotion, showIntro, titleOffset, titleOpacity]);
 
   useEffect(() => {
