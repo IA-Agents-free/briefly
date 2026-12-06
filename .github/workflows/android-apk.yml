@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "Tag de Release (ex. briefly-v1.0.1)"
         required: true
-        default: "briefly-v1.0.1"
+        default: "briefly-v1.1.0"
 
 permissions:
   contents: write
@@ -28,6 +28,16 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Configurer le service de compte
+        env:
+          ACCOUNT_API_URL: ${{ vars.EXPO_PUBLIC_ACCOUNT_API_URL }}
+        run: |
+          if [ -z "$ACCOUNT_API_URL" ]; then
+            echo "::error::Configurez la variable Actions EXPO_PUBLIC_ACCOUNT_API_URL avec l’URL /exec de Google Apps Script avant de générer l’APK."
+            exit 1
+          fi
+          echo "EXPO_PUBLIC_ACCOUNT_API_URL=$ACCOUNT_API_URL" >> "$GITHUB_ENV"
 
       - name: Installer les dépendances Expo
         working-directory: mobile

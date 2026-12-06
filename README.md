@@ -1,6 +1,8 @@
 # Briefly
 
-Briefly est un projet multiplateforme composé d’une application Expo pour Android et iOS, et d’un site statique responsive pour orienter les visiteurs vers les distributions mobiles. Après une courte introduction animée « Bonjour », l’application charge les dernières dépêches Euronews et affiche la première dans une carte « À la une ».
+Briefly est un projet multiplateforme composé d’une application Expo pour Android et iOS, et d’un site statique responsive pour orienter les visiteurs vers les distributions mobiles. L’application affiche une courte introduction animée « Bonjour », puis une édition du jour. Le chargement des articles attend la configuration de l’API d’actualité.
+
+Le dépôt contenait déjà un jeu à la racine (`index.html`, `game.js`, `style.css`, etc.). Ces fichiers restent intacts ; le site Briefly se trouve sous `website/`.
 
 ## Architecture
 
@@ -12,7 +14,7 @@ Briefly est un projet multiplateforme composé d’une application Expo pour And
 │   ├── assets/              Copies locales Metro des visuels
 │   ├── App.js
 │   ├── app.json
-│   ├── news.mjs
+│   ├── news.mjs              Adaptation et validation des réponses API
 │   └── eas.json
 ├── website/                 Site HTML/CSS/JavaScript sans dépendance d’exécution
 │   ├── assets/              Visuels intégrés au déploiement Pages
@@ -59,24 +61,32 @@ npm test
 
 Les tests utilisent le runner natif `node:test` et couvrent la détection Android/iOS/iPad, le choix manuel, les URLs absentes et le rejet d’URL HTTP ou invalide. Les workflows vérifient également les ressources et les fichiers JSON Expo.
 
+## Animation d’accueil et API d’actualité
+
+Au lancement, le logo apparaît avec une animation de mise à l’échelle et de fondu, suivi de « Bonjour ». L’app ouvre automatiquement l’édition du jour ; le bouton « Passer » permet d’y accéder immédiatement. Les réglages d’accessibilité « Réduire les animations » sautent l’introduction. La première dépêche du flux Euronews est affichée dans une carte « À la une », avec son image si disponible ; les autres dépêches suivent en dessous.
+
+Par défaut, l’application lit le flux RSS public Euronews `https://fr.euronews.com/rss?format=mrss&level=theme&name=news`, associé à la page [En continu](https://fr.euronews.com/en-continu). La première dépêche reçue est affichée dans « À la une » ; ses titres et courts résumés apparaissent directement dans l’application avec l’attribution Euronews, sans bouton de lien vers les articles. L’ordre et le contenu du flux sont fournis par Euronews et peuvent changer.
+
+Pour utiliser une autre source, configurez l’URL HTTPS dans `EXPO_PUBLIC_NEWS_API_URL` de `mobile/.env` en partant de `mobile/.env.example`. La réponse peut être du RSS Euronews ou du JSON sous forme de tableau ou d’objet avec une propriété `articles` qui contient un tableau. Chaque article JSON doit avoir `title` et une URL `url`; `description`/`summary`, `source`, `publishedAt` et `image`/`imageUrl` sont facultatifs. Les articles sans titre ou lien http(s) sont ignorés.
+
+Expo embarque les variables `EXPO_PUBLIC_*` directement dans l’application. Elles ne sont jamais secrètes : **ne mettez pas de clé privée, jeton ou mot de passe dans le mobile, un fichier `.env` commité, ou une variable `EXPO_PUBLIC_*`**. Si votre fournisseur demande une clé privée, créez un petit proxy backend qui conserve cette clé côté serveur et expose uniquement les actualités au téléphone. Les détails d’authentification et les paramètres de date devront être adaptés à la documentation du fournisseur.
+
+## Compte obligatoire et Google Sheets
+
+Au premier lancement, Briefly demande le nom et l’adresse e-mail, puis envoie un code à usage unique de 6 chiffres. Seule une adresse vérifiée peut accéder au journal. Le nom, l’adresse vérifiée et la date de création sont inscrits dans un onglet `Comptes`; la session de l’appareil est conservée dans le stockage sécurisé iOS/Android. Aucun mot de passe n’est collecté. La déconnexion supprime la session locale et demande un nouveau code à la prochaine connexion.
+
+**Configuration administrateur à faire une fois avant de créer l’APK distribuable :**
+
+1. Créez un Google Sheet vide. Copiez l’identifiant entre `/d/` et `/edit` dans son URL.
+2. Ouvrez [script.google.com](https://script.google.com), créez un projet Apps Script, puis remplacez le contenu de `Code.gs` par `backend/google-apps-script/Code.gs`. Remplacez `REMPLACER_PAR_ID_DU_GOOGLE_SHEET` par l’identifiant copié. Ne rendez pas le Sheet public.
+3. Dans Apps Script, choisissez **Déployer → Nouveau déploiement → Application Web**. Exécuter en tant que : **vous** ; accès : **Tout le monde**. Déployez et autorisez l’accès à Sheets et l’envoi d’e-mails lorsque Google le demande. Copiez l’URL terminant par `/exec`.
+4. Pour tester localement, copiez `mobile/.env.example` vers `mobile/.env`, collez l’URL dans `EXPO_PUBLIC_ACCOUNT_API_URL`, puis relancez Expo. Ne commitez jamais `mobile/.env`.
+5. Pour les APK GitHub Actions, dans **Settings → Secrets and variables → Actions → Variables**, créez `EXPO_PUBLIC_ACCOUNT_API_URL` avec la même URL `/exec`. Le workflow refusera de construire un APK si cette variable manque.
+6. Après avoir déployé le script et configuré la variable, ajoutez aussi `EXPO_TOKEN` dans les secrets Actions, puis poussez un tag `briefly-v*` pour déclencher **Construire l’APK Briefly**.
+
+Le code temporaire expire après 10 minutes ; le script limite les renvois à un par minute et les essais à cinq par code. Google Apps Script applique des quotas d’envoi de courriels et convient à un prototype ou à un petit lancement, pas à une authentification à grande échelle. Restreignez l’accès au Sheet aux seules personnes administratrices et définissez une durée de conservation/suppression des données conforme à votre politique de confidentialité. Pour un service plus important, migrez l’authentification et le stockage vers un fournisseur dédié.
+
 ## Distribution Android et iOS
-
-## Actualités Euronews
-
-L’application lit le flux RSS public `https://fr.euronews.com/rss?format=mrss&level=theme&name=news`, qui correspond à la page Euronews « En continu ». Les titres et courts résumés sont affichés dans l’application avec l’attribution Euronews ; le premier article du flux est mis en avant sous « À la une ». L’app ne reproduit pas l’article intégral. Le flux est fourni et ordonné par Euronews et ses dépêches changent au fil du temps. Aucune clé API n’est requise.
-
-`EXPO_PUBLIC_NEWS_API_URL` dans `mobile/.env` peut remplacer le flux par une API JSON publique. Ne placez aucune clé privée dans cette variable : Expo l’incorpore dans le binaire.
-
-### APK Android sans compte Expo (compilation GitHub Actions)
-
-Le workflow **Générer l’APK Android** compile une application Expo autonome et installable sans compte Expo ni installation de Node.js sur votre ordinateur :
-
-1. Ouvrez l’onglet **Actions** du dépôt GitHub.
-2. Sélectionnez **Générer l’APK Android**, puis **Run workflow** sur la branche `master`.
-3. À la fin du workflow, ouvrez son exécution, puis téléchargez l’artefact **Briefly-Android-APK**.
-4. Téléchargez `briefly.apk` depuis l’artefact ou la Release `briefly-v1.0.2`.
-
-Le workflow construit la variante Android `release`, qui inclut le bundle JavaScript, puis vérifie la présence du manifeste, du code DEX, du bundle, l’intégrité de l’archive et la signature. L’APK est signée avec une clé de test générée par le build : elle convient à l’installation manuelle, mais pas à une publication Google Play. Si vous avez installé la version précédente et que la clé de signature diffère, désinstallez-la d’abord. Une publication Play Store exige une signature de production. Un APK Android ne peut pas être installé sur iOS.
 
 ### APK Android de test
 
@@ -129,23 +139,18 @@ Les workflows se trouvent dans `.github/workflows/` :
 
 - `checks.yml` exécute les tests web et vérifie les configurations et ressources.
 - `pages.yml` publie `website/` sur GitHub Pages lorsque la branche `main` reçoit des changements pertinents. Activez **Settings → Pages → Build and deployment → GitHub Actions** dans les paramètres du dépôt. Le déploiement reprend `website/config.js` : renseignez les URLs avant le push.
-- `android-release.yml` construit un APK EAS lorsqu’un tag `briefly-v*` est poussé, puis l’attache à une GitHub Release. Ajoutez `EXPO_TOKEN` aux secrets Actions et terminez `eas build:configure` avant de lancer ce workflow. Le jeton reste dans les secrets GitHub, jamais dans le dépôt.
+- `android-release.yml` construit un APK EAS sur un tag `briefly-v*` ou via lancement manuel, puis l’attache à une GitHub Release. Ajoutez `EXPO_TOKEN` aux secrets Actions et terminez `eas build:configure` avant de lancer ce workflow. Le jeton reste dans les secrets GitHub, jamais dans le dépôt.
 
 Exemple de tag après configuration et publication de la branche :
 
 ```sh
-git tag briefly-v1.0.0
-git push origin briefly-v1.0.0
+git tag briefly-v1.1.0
+git push origin briefly-v1.1.0
 ```
 
-## Dépôt GitHub
+## Dépôt GitHub dédié
 
-Le projet est publié dans le dépôt public [claudeinfinity67-eng/briefly](https://github.com/claudeinfinity67-eng/briefly). Pour récupérer le code :
-
-```sh
-git clone https://github.com/claudeinfinity67-eng/briefly.git
-cd briefly
-```
+Briefly est publié séparément du dépôt de jeu préexistant. Le site et les workflows sont prévus pour la branche `main` du dépôt dédié. Configurez les URLs dans `website/config.js` et les secrets EAS avant de déclencher les publications. Ne placez aucun certificat, mot de passe ou jeton dans le dépôt.
 
 ## À fournir avant une vraie publication
 
@@ -155,4 +160,4 @@ cd briefly
 4. Le secret Actions `EXPO_TOKEN`, puis l’activation GitHub Pages si vous souhaitez les publications automatisées.
 5. Si nécessaire, un fichier de police `.ttf`/`.otf` licencié pour correspondre précisément au spécimen.
 
-Les versions natives n’ont pas été construites ici : l’environnement de cette session ne fournit pas Node/npm, Expo/EAS, Android SDK ou Xcode. Les builds mobiles doivent être lancés sur une machine préparée ou via EAS après configuration du compte et des identifiants.
+Un APK n’est pas inclus dans le dépôt : sa génération via EAS nécessite un compte Expo authentifié et un projet EAS configuré. Après `eas build:configure`, lancez `eas build --platform android --profile preview`. Pour une publication iOS, le compte Apple Developer, la signature/provisionnement et App Store Connect restent obligatoires.
