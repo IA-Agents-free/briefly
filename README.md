@@ -82,7 +82,7 @@ Au premier lancement, Briefly demande le nom et l’adresse e-mail, puis envoie 
 3. Dans Apps Script, choisissez **Déployer → Nouveau déploiement → Application Web**. Exécuter en tant que : **vous** ; accès : **Tout le monde**. Déployez et autorisez l’accès à Sheets et l’envoi d’e-mails lorsque Google le demande. Copiez l’URL terminant par `/exec`.
 4. Pour tester localement, copiez `mobile/.env.example` vers `mobile/.env`, collez l’URL dans `EXPO_PUBLIC_ACCOUNT_API_URL`, puis relancez Expo. Ne commitez jamais `mobile/.env`.
 5. Pour les APK GitHub Actions, dans **Settings → Secrets and variables → Actions → Variables**, créez `EXPO_PUBLIC_ACCOUNT_API_URL` avec la même URL `/exec`. Le workflow refusera de construire un APK si cette variable manque.
-6. Après avoir déployé le script et configuré la variable, ajoutez aussi `EXPO_TOKEN` dans les secrets Actions, puis poussez un tag `briefly-v*` pour déclencher **Construire l’APK Briefly**.
+6. Après avoir déployé le script et configuré la variable, lancez **Générer l’APK Android** dans l’onglet Actions, avec un tag `briefly-v*`. Ce workflow compile l’APK directement et n’exige pas de jeton EAS.
 
 Le code temporaire expire après 10 minutes ; le script limite les renvois à un par minute et les essais à cinq par code. Google Apps Script applique des quotas d’envoi de courriels et convient à un prototype ou à un petit lancement, pas à une authentification à grande échelle. Restreignez l’accès au Sheet aux seules personnes administratrices et définissez une durée de conservation/suppression des données conforme à votre politique de confidentialité. Pour un service plus important, migrez l’authentification et le stockage vers un fournisseur dédié.
 
@@ -139,7 +139,8 @@ Les workflows se trouvent dans `.github/workflows/` :
 
 - `checks.yml` exécute les tests web et vérifie les configurations et ressources.
 - `pages.yml` publie `website/` sur GitHub Pages lorsque la branche `main` reçoit des changements pertinents. Activez **Settings → Pages → Build and deployment → GitHub Actions** dans les paramètres du dépôt. Le déploiement reprend `website/config.js` : renseignez les URLs avant le push.
-- `android-release.yml` construit un APK EAS sur un tag `briefly-v*` ou via lancement manuel, puis l’attache à une GitHub Release. Ajoutez `EXPO_TOKEN` aux secrets Actions et terminez `eas build:configure` avant de lancer ce workflow. Le jeton reste dans les secrets GitHub, jamais dans le dépôt.
+- `android-apk.yml` compile directement un APK autonome lorsque vous lancez manuellement **Générer l’APK Android**. Il utilise la variable `EXPO_PUBLIC_ACCOUNT_API_URL` pour intégrer l’URL publique de Google Apps Script ; aucun secret EAS n’est requis.
+- `android-release.yml` est une autre option de build EAS sur tag `briefly-v*`. Elle nécessite en plus le secret `EXPO_TOKEN` et le projet EAS configuré.
 
 Exemple de tag après configuration et publication de la branche :
 
@@ -157,7 +158,7 @@ Briefly est publié séparément du dépôt de jeu préexistant. Le site et les 
 1. Les URLs HTTPS de l’APK publié et de TestFlight/App Store.
 2. Les identifiants Android/iOS définitifs et le compte/projet Expo EAS.
 3. Le compte Apple Developer, la signature/provisionnement et App Store Connect pour iOS.
-4. Le secret Actions `EXPO_TOKEN`, puis l’activation GitHub Pages si vous souhaitez les publications automatisées.
+4. Le secret Actions `EXPO_TOKEN` uniquement si vous choisissez le workflow EAS `android-release.yml`, puis l’activation GitHub Pages si vous souhaitez les publications automatisées.
 5. Si nécessaire, un fichier de police `.ttf`/`.otf` licencié pour correspondre précisément au spécimen.
 
 Un APK n’est pas inclus dans le dépôt : sa génération via EAS nécessite un compte Expo authentifié et un projet EAS configuré. Après `eas build:configure`, lancez `eas build --platform android --profile preview`. Pour une publication iOS, le compte Apple Developer, la signature/provisionnement et App Store Connect restent obligatoires.
