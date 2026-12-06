@@ -1,6 +1,6 @@
 # Briefly
 
-Briefly est un projet multiplateforme composé d’une application Expo pour Android et iOS, et d’un site statique responsive pour orienter les visiteurs vers les distributions mobiles. L’application livrée ici est un écran d’accueil visuel (« Bonjour ») ; aucun flux d’actualité ni service backend n’est inclus.
+Briefly est un projet multiplateforme composé d’une application Expo pour Android et iOS, et d’un site statique responsive pour orienter les visiteurs vers les distributions mobiles. Après une courte introduction animée « Bonjour », l’application charge les dernières dépêches Euronews et affiche la première dans une carte « À la une ».
 
 ## Architecture
 
@@ -12,6 +12,7 @@ Briefly est un projet multiplateforme composé d’une application Expo pour And
 │   ├── assets/              Copies locales Metro des visuels
 │   ├── App.js
 │   ├── app.json
+│   ├── news.mjs
 │   └── eas.json
 ├── website/                 Site HTML/CSS/JavaScript sans dépendance d’exécution
 │   ├── assets/              Visuels intégrés au déploiement Pages
@@ -59,6 +60,12 @@ npm test
 Les tests utilisent le runner natif `node:test` et couvrent la détection Android/iOS/iPad, le choix manuel, les URLs absentes et le rejet d’URL HTTP ou invalide. Les workflows vérifient également les ressources et les fichiers JSON Expo.
 
 ## Distribution Android et iOS
+
+## Actualités Euronews
+
+L’application lit le flux RSS public `https://fr.euronews.com/rss?format=mrss&level=theme&name=news`, qui correspond à la page Euronews « En continu ». Les titres et courts résumés sont affichés dans l’application avec l’attribution Euronews ; le premier article du flux est mis en avant sous « À la une ». L’app ne reproduit pas l’article intégral. Le flux est fourni et ordonné par Euronews et ses dépêches changent au fil du temps. Aucune clé API n’est requise.
+
+`EXPO_PUBLIC_NEWS_API_URL` dans `mobile/.env` peut remplacer le flux par une API JSON publique. Ne placez aucune clé privée dans cette variable : Expo l’incorpore dans le binaire.
 
 ### APK Android sans compte Expo (compilation GitHub Actions)
 
