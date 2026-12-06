@@ -12,7 +12,7 @@ import {
   SafeAreaView,
   ScrollView,
   StyleSheet,
-  Text,
+  Text as NativeText,
   TextInput,
   View,
 } from "react-native";
@@ -29,11 +29,15 @@ const NEWS_API_URL = process.env.EXPO_PUBLIC_NEWS_API_URL?.trim()
   || "https://fr.euronews.com/rss?format=mrss&level=theme&name=news";
 const ACCOUNT_STORAGE_KEY = "briefly.verified-account";
 
+function Text(props) {
+  return <NativeText maxFontSizeMultiplier={1.2} {...props} />;
+}
+
 function formattedToday() {
   return new Intl.DateTimeFormat("fr-FR", {
-    weekday: "long",
+    weekday: "short",
     day: "numeric",
-    month: "long",
+    month: "short",
   }).format(new Date());
 }
 
@@ -207,7 +211,7 @@ export default function App() {
   if (showIntro) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <StatusBar style="light" />
+        <StatusBar style="light" backgroundColor={COLORS.navy} translucent={false} />
         <View style={styles.intro}>
           <Animated.View
             style={[
@@ -264,7 +268,7 @@ export default function App() {
   if (!accountLoaded) {
     return (
       <SafeAreaView style={[styles.safeArea, styles.centeredState]}>
-        <StatusBar style="light" />
+        <StatusBar style="light" backgroundColor={COLORS.navy} translucent={false} />
         <ActivityIndicator color={COLORS.coral} size="large" />
         <Text style={styles.stateCopy}>Préparation de votre espace…</Text>
       </SafeAreaView>
@@ -274,7 +278,7 @@ export default function App() {
   if (!account) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <StatusBar style="light" />
+        <StatusBar style="light" backgroundColor={COLORS.navy} translucent={false} />
         <ScrollView contentContainerStyle={styles.authScroll}>
           <View style={styles.authTop}>
             <Image source={logo} style={styles.authLogo} accessible accessibilityLabel="Logo Briefly" />
@@ -406,7 +410,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar style="light" />
+      <StatusBar style="light" backgroundColor={COLORS.navy} translucent={false} />
       <View style={styles.newsHeader}>
         <View style={styles.headerBrand}>
           <Image source={logo} style={styles.headerLogo} accessible accessibilityLabel="Logo Briefly" />
@@ -417,14 +421,24 @@ export default function App() {
         </View>
         <View style={styles.headerActions}>
           <Text style={styles.headerDate}>{formattedToday()}</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Ouvrir le menu de compte"
-            onPress={() => setMenuVisible(true)}
-            style={styles.menuButton}
-          >
-            <Text style={styles.menuButtonText}>☰</Text>
-          </Pressable>
+          <View style={styles.headerButtons}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Se déconnecter"
+              onPress={signOut}
+              style={styles.logoutButton}
+            >
+              <Text style={styles.logoutButtonText}>Sortir</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Ouvrir le menu de compte"
+              onPress={() => setMenuVisible(true)}
+              style={styles.menuButton}
+            >
+              <Text style={styles.menuButtonText}>☰</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
       <View style={styles.tabBar} accessibilityRole="tablist">
@@ -829,48 +843,72 @@ const styles = StyleSheet.create({
     textUnderlineOffset: 3,
   },
   newsHeader: {
-    minHeight: 70,
+    minHeight: 64,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 22,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "#ffffff22",
   },
   headerBrand: {
+    flexShrink: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 9,
+    gap: 7,
   },
   headerLogo: {
-    width: 37,
-    height: 37,
+    width: 32,
+    height: 32,
     borderRadius: 20,
   },
   headerWordmark: {
     color: COLORS.cream,
-    fontSize: 21,
+    fontSize: 17,
     fontWeight: "700",
     letterSpacing: -0.5,
   },
   headerDate: {
+    flexShrink: 1,
     color: COLORS.muted,
-    fontSize: 13,
+    fontSize: 11,
     textTransform: "capitalize",
+    textAlign: "right",
   },
   headerGreeting: {
     marginTop: 1,
     color: COLORS.muted,
-    fontSize: 11,
+    fontSize: 10,
   },
   headerActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 7,
+  },
+  headerButtons: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  logoutButton: {
+    minHeight: 38,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: "#ff5a3655",
+    borderRadius: 12,
+    backgroundColor: "#ff5a3618",
+  },
+  logoutButtonText: {
+    color: "#ff9b83",
+    fontSize: 11,
+    fontWeight: "700",
   },
   menuButton: {
-    width: 42,
-    height: 42,
+    width: 38,
+    height: 38,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
