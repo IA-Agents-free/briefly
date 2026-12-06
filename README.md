@@ -74,7 +74,7 @@ Le workflow **Générer l’APK Android** compile une application Expo autonome 
 1. Ouvrez l’onglet **Actions** du dépôt GitHub.
 2. Sélectionnez **Générer l’APK Android**, puis **Run workflow** sur la branche `master`.
 3. À la fin du workflow, ouvrez son exécution, puis téléchargez l’artefact **Briefly-Android-APK**.
-4. Téléchargez `briefly.apk` depuis l’artefact ou la Release `briefly-v1.0.1`.
+4. Téléchargez `briefly.apk` depuis l’artefact ou la Release `briefly-v1.0.2`.
 
 Le workflow construit la variante Android `release`, qui inclut le bundle JavaScript, puis vérifie la présence du manifeste, du code DEX, du bundle, l’intégrité de l’archive et la signature. L’APK est signée avec une clé de test générée par le build : elle convient à l’installation manuelle, mais pas à une publication Google Play. Si vous avez installé la version précédente et que la clé de signature diffère, désinstallez-la d’abord. Une publication Play Store exige une signature de production. Un APK Android ne peut pas être installé sur iOS.
 
