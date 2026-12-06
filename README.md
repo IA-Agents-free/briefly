@@ -145,8 +145,8 @@ Les workflows se trouvent dans `.github/workflows/` :
 Exemple de tag après configuration et publication de la branche :
 
 ```sh
-git tag briefly-v1.1.0
-git push origin briefly-v1.1.0
+git tag briefly-v1.1.1
+git push origin briefly-v1.1.1
 ```
 
 ## Dépôt GitHub dédié
