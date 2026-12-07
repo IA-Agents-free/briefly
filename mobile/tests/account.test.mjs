@@ -48,8 +48,12 @@ test("validates a six-digit one-time code and returns verified profile", async (
     });
     return {
       ok: true,
-      json: async () => ({ ok: true, account: { name: "Alex", email: "alex@example.test" } }),
+      json: async () => ({
+        ok: true,
+        account: { name: "Alex", email: "alex@example.test", sessionToken: "signed-session-token" },
+      }),
     };
   });
   assert.equal(result.account.email, "alex@example.test");
+  assert.equal(result.account.sessionToken, "signed-session-token");
 });

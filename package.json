@@ -6,7 +6,7 @@
     "install:mobile": "npm install --prefix mobile",
     "dev:mobile": "npm --prefix mobile start",
     "dev:website": "python3 -m http.server 8000 --directory website",
-    "test": "node --test website/tests/*.test.mjs mobile/tests/*.test.mjs",
+    "test": "node --test website/tests/*.test.mjs mobile/tests/*.test.mjs backend/google-apps-script/tests/*.test.mjs",
     "build:android": "cd mobile && npx eas-cli build --platform android --profile preview",
     "build:ios": "cd mobile && npx eas-cli build --platform ios --profile production"
   }

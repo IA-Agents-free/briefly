@@ -59,17 +59,30 @@ Vérifier la logique des plateformes et les URL :
 npm test
 ```
 
-Les tests utilisent le runner natif `node:test` et couvrent la détection Android/iOS/iPad, le choix manuel, les URLs absentes et le rejet d’URL HTTP ou invalide. Les workflows vérifient également les ressources et les fichiers JSON Expo.
+Les tests utilisent le runner natif `node:test` et couvrent la détection Android/iOS/iPad, le choix manuel, les URLs absentes, les requêtes Briflia et le proxy Gemini (session, limites, format de requête et réponse). Les workflows vérifient également les ressources et les fichiers JSON Expo.
 
-## Animation d’accueil et API d’actualité
+## Animation d’accueil, actualité et Briflia
 
 Au lancement, le logo apparaît avec une animation de mise à l’échelle et de fondu, suivi de « Bonjour ». L’app ouvre automatiquement l’édition du jour ; le bouton « Passer » permet d’y accéder immédiatement. Les réglages d’accessibilité « Réduire les animations » sautent l’introduction. La première dépêche du flux Euronews est affichée dans une carte « À la une », avec son image si disponible ; les autres dépêches suivent en dessous.
 
 Par défaut, l’application lit le flux RSS public Euronews `https://fr.euronews.com/rss?format=mrss&level=theme&name=news`, associé à la page [En continu](https://fr.euronews.com/en-continu). La première dépêche reçue est affichée dans « À la une » ; ses titres et courts résumés apparaissent directement dans l’application avec l’attribution Euronews, sans bouton de lien vers les articles. L’ordre et le contenu du flux sont fournis par Euronews et peuvent changer.
 
+Chaque article contient un bouton **Demander à Briflia** qui ouvre une conversation liée à cet article. Pour protéger la clé IA, l’application n’appelle jamais directement le fournisseur : elle transmet la question, l’historique court et les champs disponibles de l’article à Google Apps Script. Briflia utilise seulement le titre et le résumé RSS fourni par Euronews ; elle n’ouvre pas la page complète. Le serveur lui demande de répondre en français, de ne pas inventer d’informations, et de signaler si le résumé ne suffit pas.
+
+Le proxy appelle directement l’API officielle Gemini `generateContent` de Google AI Studio (`POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`) et lit le texte dans `candidates[0].content.parts[].text`. Le code utilise par défaut le modèle `gemini-3.6-flash`, que tu peux changer via les propriétés du script si tu choisis un autre modèle disponible. La clé est envoyée au serveur Google dans l’en-tête `x-goog-api-key`, jamais dans l’app. Consulte [la documentation Gemini generateContent](https://ai.google.dev/api/generate-content/generate-content) et la [gestion des clés Gemini](https://ai.google.dev/gemini-api/docs/api-key).
+
+**Configuration administrateur Briflia :**
+
+1. Dans [Google AI Studio — API Keys](https://aistudio.google.com/apikey), révoque la clé qui a été partagée dans le chat et crée une nouvelle clé Gemini. Ne la colle pas dans un message, le code, GitHub, ou une variable `EXPO_PUBLIC_*`.
+2. Dans Apps Script, ouvre **Paramètres du projet → Propriétés du script** et ajoute `BRIFLIA_API_KEY` avec la nouvelle clé. `BRIFLIA_MODEL` est facultative; si tu la définis, utilise un ID de modèle disponible sur ton compte AI Studio (par défaut `gemini-3.6-flash`). `BRIFLIA_DAILY_LIMIT` est facultative : entier de 1 à 1 000, par défaut 100. Il n’y a pas d’URL fournisseur à recopier : le script construit l’endpoint Gemini à partir du modèle.
+3. Mets à jour le script Apps Script avec `backend/google-apps-script/Code.gs`. Conserve dans ce fichier l’ID réel du Google Sheet à la place de `REMPLACER_PAR_ID_DU_GOOGLE_SHEET`, puis dans **Déployer → Gérer les déploiements**, modifie le déploiement Web existant en sélectionnant une nouvelle version. Garde la même URL `/exec`.
+4. Installe la nouvelle version de Briefly, puis déconnecte-toi et reconnecte-toi avec ton adresse e-mail. La reconnexion délivre le jeton signé nécessaire au proxy IA; les sessions des anciennes versions ne le contiennent pas.
+
+Le backend génère automatiquement `BRIFLIA_SESSION_SECRET`; ne modifie pas cette propriété sans vouloir invalider les sessions. Le code OTP vérifié délivre un jeton signé valable 30 jours. Une temporisation de 5 secondes par compte et un plafond quotidien global limitent les appels accidentels; ils ne remplacent pas les quotas ni la facturation Google.
+
 Pour utiliser une autre source, configurez l’URL HTTPS dans `EXPO_PUBLIC_NEWS_API_URL` de `mobile/.env` en partant de `mobile/.env.example`. La réponse peut être du RSS Euronews ou du JSON sous forme de tableau ou d’objet avec une propriété `articles` qui contient un tableau. Chaque article JSON doit avoir `title` et une URL `url`; `description`/`summary`, `source`, `publishedAt` et `image`/`imageUrl` sont facultatifs. Les articles sans titre ou lien http(s) sont ignorés.
 
-Expo embarque les variables `EXPO_PUBLIC_*` directement dans l’application. Elles ne sont jamais secrètes : **ne mettez pas de clé privée, jeton ou mot de passe dans le mobile, un fichier `.env` commité, ou une variable `EXPO_PUBLIC_*`**. Si votre fournisseur demande une clé privée, créez un petit proxy backend qui conserve cette clé côté serveur et expose uniquement les actualités au téléphone. Les détails d’authentification et les paramètres de date devront être adaptés à la documentation du fournisseur.
+Expo embarque les variables `EXPO_PUBLIC_*` directement dans l’application. Elles ne sont jamais secrètes : **ne mettez pas de clé privée, jeton ou mot de passe dans le mobile, un fichier `.env` commité, ou une variable `EXPO_PUBLIC_*`**. Pour une autre API d’actualité exigeant une clé privée, son intégration nécessitera également un proxy côté serveur. Briflia utilise le proxy Apps Script décrit ci-dessous; sa clé ne va pas dans l’app.
 
 ## Compte obligatoire et Google Sheets
 
