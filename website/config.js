@@ -1,4 +1,4 @@
 window.BRIEFLY_CONFIG = {
-  androidApkUrl: "",
+  androidApkUrl: "https://github.com/IA-Agents-free/briefly/releases/download/briefly-v1.2.6/briefly.apk",
   iosStoreUrl: ""
 };
