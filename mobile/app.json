@@ -2,7 +2,7 @@
   "expo": {
     "name": "Briefly",
     "slug": "briefly",
-    "version": "1.2.1",
+    "version": "1.2.6",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "icon": "./assets/briefly-logo.png",
@@ -17,11 +17,11 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.example.briefly",
-      "buildNumber": "2"
+      "buildNumber": "7"
     },
     "android": {
       "package": "com.example.briefly",
-      "versionCode": 9,
+      "versionCode": 14,
       "adaptiveIcon": {
         "foregroundImage": "./assets/briefly-logo.png",
         "backgroundColor": "#14213d"

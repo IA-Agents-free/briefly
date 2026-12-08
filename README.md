@@ -1,6 +1,6 @@
 # Briefly
 
-Briefly est un projet multiplateforme composé d’une application Expo pour Android et iOS, et d’un site statique responsive pour orienter les visiteurs vers les distributions mobiles. L’application affiche une courte introduction animée « Bonjour », puis une édition du jour. Le chargement des articles attend la configuration de l’API d’actualité.
+Briefly est un projet multiplateforme composé d’une application Expo pour Android et iOS, et d’un site statique responsive pour orienter les visiteurs vers les distributions mobiles. L’application affiche une courte introduction animée « Bonjour », puis les actualités Euronews. Elle actualise automatiquement le flux toutes les minutes lorsque l’application est au premier plan.
 
 Le dépôt contenait déjà un jeu à la racine (`index.html`, `game.js`, `style.css`, etc.). Ces fichiers restent intacts ; le site Briefly se trouve sous `website/`.
 
@@ -29,7 +29,7 @@ Le spécimen fourni est une image, pas une police installable : le projet utilis
 
 ## Prérequis
 
-- Node.js 20 LTS ou ultérieur et npm (recommandé : Node 20 pour EAS, Node 22 pour le site).
+- Node.js 20 LTS et npm.
 - Python 3 pour le serveur local du site.
 - Un téléphone Android/iOS ou un émulateur pour exécuter l’app avec Expo Go.
 - Pour les builds cloud : un compte Expo/EAS et une connexion réseau.
@@ -59,15 +59,17 @@ Vérifier la logique des plateformes et les URL :
 npm test
 ```
 
-Les tests utilisent le runner natif `node:test` et couvrent la détection Android/iOS/iPad, le choix manuel, les URLs absentes, les requêtes Briflia et le proxy Gemini (session, limites, format de requête et réponse). Les workflows vérifient également les ressources et les fichiers JSON Expo.
+Les tests utilisent le runner natif `node:test` et couvrent la détection Android/iOS/iPad, le choix manuel, les URLs absentes, l’authentification, les articles Euronews, les requêtes Briflia et le proxy Gemini (session, limites, format de requête et réponse). Les workflows vérifient également les ressources et les fichiers JSON Expo.
 
 ## Animation d’accueil, actualité et Briflia
 
-Au lancement, le logo apparaît avec une animation de mise à l’échelle et de fondu, suivi de « Bonjour ». L’app ouvre automatiquement l’édition du jour ; le bouton « Passer » permet d’y accéder immédiatement. Les réglages d’accessibilité « Réduire les animations » sautent l’introduction. La première dépêche du flux Euronews est affichée dans une carte « À la une », avec son image si disponible ; les autres dépêches suivent en dessous.
+Au lancement, le logo apparaît avec une animation de mise à l’échelle et de fondu, suivi de « Bonjour ». L’app ouvre automatiquement l’édition du jour ; le bouton « Passer » permet d’y accéder immédiatement. Les réglages d’accessibilité « Réduire les animations » sautent l’introduction.
 
-Par défaut, l’application lit le flux RSS public Euronews `https://fr.euronews.com/rss?format=mrss&level=theme&name=news`, associé à la page [En continu](https://fr.euronews.com/en-continu). La première dépêche reçue est affichée dans « À la une » ; ses titres et courts résumés apparaissent directement dans l’application avec l’attribution Euronews, sans bouton de lien vers les articles. L’ordre et le contenu du flux sont fournis par Euronews et peuvent changer.
+La page Euronews [En continu](https://fr.euronews.com/en-continu) est la source par défaut. Briefly récupère ses titres, courts résumés, dates et images disponibles, avec attribution Euronews. L’application actualise le flux toutes les 60 secondes au premier plan, à la reprise après arrière-plan et après le changement de jour. Les onglets « Aujourd’hui », « À la une » et « En continu » permettent de parcourir les articles. L’ordre et le contenu dépendent d’Euronews et peuvent changer.
 
-Chaque article contient un bouton **Demander à Briflia** qui ouvre une conversation liée à cet article. Pour protéger la clé IA, l’application n’appelle jamais directement le fournisseur : elle transmet la question, l’historique court et les champs disponibles de l’article à Google Apps Script. Briflia utilise seulement le titre et le résumé RSS fourni par Euronews ; elle n’ouvre pas la page complète. Le serveur lui demande de répondre en français, de ne pas inventer d’informations, et de signaler si le résumé ne suffit pas.
+Toucher **Voir les informations de l’article** ouvre une fiche dans Briefly avec les champs fournis par Euronews, puis un bouton ouvre l’article original dans le navigateur intégré. Briefly ne recopie ni ne republie le texte intégral protégé de l’article ; la fiche et Briflia utilisent uniquement les métadonnées et le résumé disponibles dans la page de liste.
+
+Chaque article contient un bouton **Demander à Briflia** qui ouvre une conversation liée à cet article. Pour protéger la clé IA, l’application n’appelle jamais directement le fournisseur : elle transmet la question, l’historique court et les champs disponibles de l’article à Google Apps Script. Briflia utilise seulement le titre et le résumé fourni par Euronews ; elle n’ouvre pas la page complète. Le serveur lui demande de répondre en français, de ne pas inventer d’informations et de signaler si le résumé ne suffit pas.
 
 Le proxy appelle directement l’API officielle Gemini `generateContent` de Google AI Studio (`POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`) et lit le texte dans `candidates[0].content.parts[].text`. Le code utilise par défaut le modèle `gemini-3.6-flash`, que tu peux changer via les propriétés du script si tu choisis un autre modèle disponible. La clé est envoyée au serveur Google dans l’en-tête `x-goog-api-key`, jamais dans l’app. Consulte [la documentation Gemini generateContent](https://ai.google.dev/api/generate-content/generate-content) et la [gestion des clés Gemini](https://ai.google.dev/gemini-api/docs/api-key).
 
@@ -86,7 +88,7 @@ Expo embarque les variables `EXPO_PUBLIC_*` directement dans l’application. El
 
 ## Compte obligatoire et Google Sheets
 
-Au premier lancement, Briefly demande le nom et l’adresse e-mail, puis envoie un code à usage unique de 6 chiffres. Seule une adresse vérifiée peut accéder au journal. Le nom, l’adresse vérifiée et la date de création sont inscrits dans un onglet `Comptes`; la session de l’appareil est conservée dans le stockage sécurisé iOS/Android. Aucun mot de passe n’est collecté. La déconnexion supprime la session locale et demande un nouveau code à la prochaine connexion.
+À l’inscription, Briefly demande un nom et une adresse e-mail, envoie un code à usage unique de 6 chiffres, puis demande un nom d’utilisateur et un mot de passe après vérification. La connexion suivante se fait avec le nom d’utilisateur et le mot de passe. Le mot de passe n’est jamais enregistré en clair : Apps Script conserve uniquement un sel et une empreinte dérivée. L’onglet `Comptes` conserve l’identité, l’adresse vérifiée, le nom d’utilisateur et l’empreinte ; la session de l’appareil est conservée dans le stockage sécurisé iOS/Android. La déconnexion supprime la session locale.
 
 **Configuration administrateur à faire une fois avant de créer l’APK distribuable :**
 
@@ -95,7 +97,7 @@ Au premier lancement, Briefly demande le nom et l’adresse e-mail, puis envoie 
 3. Dans Apps Script, choisissez **Déployer → Nouveau déploiement → Application Web**. Exécuter en tant que : **vous** ; accès : **Tout le monde**. Déployez et autorisez l’accès à Sheets et l’envoi d’e-mails lorsque Google le demande. Copiez l’URL terminant par `/exec`.
 4. Pour tester localement, copiez `mobile/.env.example` vers `mobile/.env`, collez l’URL dans `EXPO_PUBLIC_ACCOUNT_API_URL`, puis relancez Expo. Ne commitez jamais `mobile/.env`.
 5. Pour les APK GitHub Actions, dans **Settings → Secrets and variables → Actions → Variables**, créez `EXPO_PUBLIC_ACCOUNT_API_URL` avec la même URL `/exec`. Le workflow refusera de construire un APK si cette variable manque.
-6. Après avoir déployé le script et configuré la variable, lancez **Générer l’APK Android** dans l’onglet Actions, avec un tag `briefly-v*`. Ce workflow compile l’APK directement et n’exige pas de jeton EAS.
+6. Après avoir déployé le script et configuré la variable, lancez **Générer l’APK Android** dans l’onglet Actions, avec le tag `briefly-v1.2.6`. Ce workflow compile l’APK directement et n’exige pas de jeton EAS.
 
 Le code temporaire expire après 10 minutes ; le script limite les renvois à un par minute et les essais à cinq par code. Google Apps Script applique des quotas d’envoi de courriels et convient à un prototype ou à un petit lancement, pas à une authentification à grande échelle. Restreignez l’accès au Sheet aux seules personnes administratrices et définissez une durée de conservation/suppression des données conforme à votre politique de confidentialité. Pour un service plus important, migrez l’authentification et le stockage vers un fournisseur dédié.
 
@@ -133,7 +135,7 @@ Les identifiants `com.example.briefly` (Android) et `com.example.briefly` (iOS) 
 
 ## Configurer les liens du site
 
-Éditez `website/config.js` avant de publier :
+Après la publication de la Release Android et la préparation de TestFlight/App Store, éditez `website/config.js` avec les URLs réelles :
 
 ```js
 window.BRIEFLY_CONFIG = {
@@ -142,7 +144,7 @@ window.BRIEFLY_CONFIG = {
 };
 ```
 
-Remplacez les deux exemples par des URLs HTTPS réelles. Une URL absente ou invalide désactive son téléchargement et affiche une explication ; le site ne fabrique pas d’adresse. Les visiteurs sur ordinateur ont deux choix distincts. Si la détection de plateforme échoue, le bouton principal les conduit vers le choix manuel Android/iOS.
+Les URLs sont volontairement vides dans `website/config.js` jusqu’à publication de la nouvelle APK et configuration d’une URL iOS réelle. Une URL absente ou invalide désactive son téléchargement et affiche une explication ; le site ne fabrique pas d’adresse. Les visiteurs sur ordinateur ont deux choix distincts. Si la détection de plateforme échoue, le bouton principal les conduit vers le choix manuel Android/iOS.
 
 Pour remplacer les visuels, conservez leurs noms ou mettez à jour les références dans les trois copies de ressources. L’image de police (`assets/briefly-font-specimen.png`) reste un document de référence uniquement.
 
@@ -168,10 +170,10 @@ Briefly est publié séparément du dépôt de jeu préexistant. Le site et les 
 
 ## À fournir avant une vraie publication
 
-1. Les URLs HTTPS de l’APK publié et de TestFlight/App Store.
+1. Après publication, renseigner l’URL HTTPS de la Release APK et l’URL TestFlight/App Store dans `website/config.js`.
 2. Les identifiants Android/iOS définitifs et le compte/projet Expo EAS.
 3. Le compte Apple Developer, la signature/provisionnement et App Store Connect pour iOS.
 4. Le secret Actions `EXPO_TOKEN` uniquement si vous choisissez le workflow EAS `android-release.yml`, puis l’activation GitHub Pages si vous souhaitez les publications automatisées.
 5. Si nécessaire, un fichier de police `.ttf`/`.otf` licencié pour correspondre précisément au spécimen.
 
-Un APK n’est pas inclus dans le dépôt : sa génération via EAS nécessite un compte Expo authentifié et un projet EAS configuré. Après `eas build:configure`, lancez `eas build --platform android --profile preview`. Pour une publication iOS, le compte Apple Developer, la signature/provisionnement et App Store Connect restent obligatoires.
+La Release APK v1.2.6 n’est pas encore générée ni publiée. Le dépôt cible dispose d’un workflow GitHub Actions de build Gradle, qui exige la variable Actions `EXPO_PUBLIC_ACCOUNT_API_URL`; lancez-le après avoir déployé le service Apps Script mis à jour. Pour une publication iOS, le compte Apple Developer, un identifiant Bundle unique, la signature/provisionnement et App Store Connect restent obligatoires.

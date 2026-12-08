@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
+  AppState,
   AccessibilityInfo,
   ActivityIndicator,
   Animated,
@@ -20,15 +21,21 @@ import {
 import { StatusBar } from "expo-status-bar";
 import { ResizeMode, Video } from "expo-av";
 import * as SecureStore from "expo-secure-store";
-import { requestAccountCode, verifyAccountCode } from "./account.mjs";
+import * as WebBrowser from "expo-web-browser";
+import {
+  createAccount,
+  loginAccount,
+  requestAccountCode,
+  verifyRegistrationCode,
+} from "./account.mjs";
 import { askBriflia } from "./briflia.mjs";
-import { fetchTodayNews } from "./news.mjs";
+import { fetchTodayNews, filterArticlesForDay, getLocalDayKey } from "./news.mjs";
 
 const logo = require("./assets/briefly-logo.png");
 const animation = require("./assets/briefly-logo-animation.mp4");
 const ACCOUNT_API_URL = process.env.EXPO_PUBLIC_ACCOUNT_API_URL?.trim() || "";
 const NEWS_API_URL = process.env.EXPO_PUBLIC_NEWS_API_URL?.trim()
-  || "https://fr.euronews.com/rss?format=mrss&level=theme&name=news";
+  || "https://fr.euronews.com/en-continu";
 const ACCOUNT_STORAGE_KEY = "briefly.verified-account";
 
 function Text(props) {
@@ -52,22 +59,31 @@ export default function App() {
   const [accountName, setAccountName] = useState("");
   const [accountEmail, setAccountEmail] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordConfirmation, setPasswordConfirmation] = useState("");
+  const [verificationToken, setVerificationToken] = useState("");
+  const [authMode, setAuthMode] = useState("login");
   const [accountStep, setAccountStep] = useState("details");
   const [accountBusy, setAccountBusy] = useState(false);
   const [accountError, setAccountError] = useState("");
   const [consentAccepted, setConsentAccepted] = useState(false);
-  const [activeTab, setActiveTab] = useState("une");
+  const [activeTab, setActiveTab] = useState("aujourdhui");
   const [menuVisible, setMenuVisible] = useState(false);
+  const [selectedArticle, setSelectedArticle] = useState(null);
   const [brifliaArticle, setBrifliaArticle] = useState(null);
   const [brifliaMessages, setBrifliaMessages] = useState([]);
   const [brifliaInput, setBrifliaInput] = useState("");
   const [brifliaBusy, setBrifliaBusy] = useState(false);
   const [brifliaError, setBrifliaError] = useState("");
   const [articles, setArticles] = useState([]);
+  const [currentDay, setCurrentDay] = useState(() => getLocalDayKey(new Date()));
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const brifliaScrollRef = useRef(null);
+  const currentDayRef = useRef(getLocalDayKey(new Date()));
+  const newsRequestRef = useRef(false);
   const logoOpacity = useRef(new Animated.Value(0)).current;
   const logoScale = useRef(new Animated.Value(0.82)).current;
   const titleOpacity = useRef(new Animated.Value(0)).current;
@@ -80,7 +96,15 @@ export default function App() {
         if (active && value) {
           const storedAccount = JSON.parse(value);
           if (storedAccount?.id && storedAccount?.email && storedAccount?.name) {
-            setAccount(storedAccount);
+            if (storedAccount.username && storedAccount.sessionToken) {
+              setAccount(storedAccount);
+            } else {
+              setAccountName(storedAccount.name);
+              setAccountEmail(storedAccount.email);
+              setAuthMode("signup");
+              setAccountError("Votre ancien compte doit être mis à jour : vérifiez à nouveau votre e-mail puis choisissez un nom d’utilisateur et un mot de passe.");
+              return SecureStore.deleteItemAsync(ACCOUNT_STORAGE_KEY);
+            }
           } else {
             return SecureStore.deleteItemAsync(ACCOUNT_STORAGE_KEY);
           }
@@ -97,21 +121,26 @@ export default function App() {
     };
   }, []);
 
-  const loadNews = useCallback(async () => {
+  const loadNews = useCallback(async ({ silent = false } = {}) => {
     if (!NEWS_API_URL) {
       setArticles([]);
       setError("");
       return;
     }
+    if (newsRequestRef.current) return;
 
+    newsRequestRef.current = true;
     setError("");
-    setLoading(true);
+    if (!silent) setLoading(true);
+    const requestDay = getLocalDayKey(new Date());
     try {
-      setArticles(await fetchTodayNews(NEWS_API_URL));
+      const fetchedArticles = await fetchTodayNews(NEWS_API_URL);
+      if (requestDay === getLocalDayKey(new Date())) setArticles(fetchedArticles);
     } catch (loadError) {
       setError(loadError.message || "Impossible de charger l’actualité pour le moment.");
     } finally {
-      setLoading(false);
+      newsRequestRef.current = false;
+      if (!silent) setLoading(false);
       setRefreshing(false);
     }
   }, []);
@@ -172,6 +201,63 @@ export default function App() {
   }, [account, loadNews, showIntro]);
 
   useEffect(() => {
+    let timer;
+    const resetWhenDayChanges = () => {
+      const today = getLocalDayKey(new Date());
+      if (today === currentDayRef.current) return;
+      currentDayRef.current = today;
+      setCurrentDay(today);
+      setError("");
+      setRefreshing(false);
+      loadNews({ silent: true });
+    };
+    const scheduleMidnightReset = () => {
+      const now = new Date();
+      const midnight = new Date(now);
+      midnight.setHours(24, 0, 0, 0);
+      timer = setTimeout(() => {
+        resetWhenDayChanges();
+        scheduleMidnightReset();
+      }, midnight.getTime() - now.getTime());
+    };
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") resetWhenDayChanges();
+    });
+
+    scheduleMidnightReset();
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+    };
+  }, [loadNews]);
+
+  useEffect(() => {
+    if (!account || showIntro) return undefined;
+
+    let timer;
+    const startPolling = () => {
+      clearInterval(timer);
+      if (AppState.currentState === "active") {
+        timer = setInterval(() => loadNews({ silent: true }), 60_000);
+      }
+    };
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        startPolling();
+        loadNews({ silent: true });
+      } else {
+        clearInterval(timer);
+      }
+    });
+
+    startPolling();
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [account, loadNews, showIntro]);
+
+  useEffect(() => {
     if (!brifliaArticle) return undefined;
     const timer = setTimeout(() => brifliaScrollRef.current?.scrollToEnd({ animated: true }), 100);
     return () => clearTimeout(timer);
@@ -199,20 +285,69 @@ export default function App() {
     setAccountError("");
     setAccountBusy(true);
     try {
-      const result = await verifyAccountCode(ACCOUNT_API_URL, {
+      const result = await verifyRegistrationCode(ACCOUNT_API_URL, {
         email: accountEmail,
         code: verificationCode,
       });
-      if (!result.account?.email || !result.account?.id || !result.account?.name || !result.account?.sessionToken) {
-        throw new Error("Le service de compte doit être mis à jour avec la dernière version de Code.gs avant de vous connecter.");
+      if (!result.verificationToken) {
+        throw new Error("Le service n’a pas confirmé l’adresse e-mail. Réessayez.");
       }
-      await SecureStore.setItemAsync(ACCOUNT_STORAGE_KEY, JSON.stringify(result.account));
-      setAccount(result.account);
+      setVerificationToken(result.verificationToken);
+      setAccountStep("credentials");
     } catch (verifyError) {
       setAccountError(verifyError.message || "Le code n’a pas pu être vérifié.");
     } finally {
       setAccountBusy(false);
     }
+  };
+
+  const finishAccountCreation = async () => {
+    setAccountError("");
+    setAccountBusy(true);
+    try {
+      const result = await createAccount(ACCOUNT_API_URL, {
+        verificationToken,
+        username,
+        password,
+        passwordConfirmation,
+      });
+      if (!result.account?.email || !result.account?.id || !result.account?.name || !result.account?.sessionToken) {
+        throw new Error("Le service n’a pas terminé la création du compte.");
+      }
+      await SecureStore.setItemAsync(ACCOUNT_STORAGE_KEY, JSON.stringify(result.account));
+      setAccount(result.account);
+    } catch (createError) {
+      setAccountError(createError.message || "Impossible de créer le compte.");
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
+  const signIn = async () => {
+    setAccountError("");
+    setAccountBusy(true);
+    try {
+      const result = await loginAccount(ACCOUNT_API_URL, { username, password });
+      if (!result.account?.email || !result.account?.id || !result.account?.name || !result.account?.sessionToken) {
+        throw new Error("Le service n’a pas confirmé la connexion.");
+      }
+      await SecureStore.setItemAsync(ACCOUNT_STORAGE_KEY, JSON.stringify(result.account));
+      setAccount(result.account);
+    } catch (loginError) {
+      setAccountError(loginError.message || "Connexion impossible.");
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
+  const switchAuthMode = (mode) => {
+    setAuthMode(mode);
+    setAccountStep("details");
+    setVerificationCode("");
+    setVerificationToken("");
+    setPassword("");
+    setPasswordConfirmation("");
+    setAccountError("");
   };
 
   const signOut = async () => {
@@ -223,6 +358,11 @@ export default function App() {
       setAccountName("");
       setAccountEmail("");
       setVerificationCode("");
+      setUsername("");
+      setPassword("");
+      setPasswordConfirmation("");
+      setVerificationToken("");
+      setAuthMode("login");
       setAccountStep("details");
       setConsentAccepted(false);
       setShowIntro(false);
@@ -232,6 +372,7 @@ export default function App() {
   };
 
   const openBriflia = (article) => {
+    setSelectedArticle(null);
     setBrifliaArticle(article);
     setBrifliaMessages([{
       role: "assistant",
@@ -338,6 +479,22 @@ export default function App() {
   }
 
   if (!account) {
+    const isSignup = authMode === "signup";
+    const isLogin = !isSignup;
+    const authTitle = isLogin
+      ? "Heureux de vous revoir."
+      : accountStep === "details"
+        ? "Bienvenue chez vous."
+        : accountStep === "code"
+          ? "Vérifiez votre e-mail."
+          : "Choisissez vos identifiants.";
+    const authEyebrow = isLogin
+      ? "VOTRE ESPACE PERSONNEL"
+      : accountStep === "code"
+        ? "VÉRIFICATION SÉCURISÉE"
+        : accountStep === "credentials"
+          ? "DERNIÈRE ÉTAPE"
+          : "CRÉATION DE VOTRE COMPTE";
     return (
       <SafeAreaView style={styles.safeArea}>
         <StatusBar style="light" backgroundColor={COLORS.navy} translucent={false} />
@@ -348,17 +505,49 @@ export default function App() {
             <Text style={styles.authEdition}>L’ACTUALITÉ, À L’ESSENTIEL</Text>
           </View>
           <View style={styles.authCard}>
-            <Text style={styles.authEyebrow}>{accountStep === "details" ? "VOTRE ESPACE PERSONNEL" : "VÉRIFICATION SÉCURISÉE"}</Text>
-            <Text style={styles.authTitle} accessibilityRole="header">
-              {accountStep === "details" ? "Bienvenue chez vous." : "Vérifiez votre e-mail."}
-            </Text>
+            <Text style={styles.authEyebrow}>{authEyebrow}</Text>
+            <Text style={styles.authTitle} accessibilityRole="header">{authTitle}</Text>
             <Text style={styles.authDescription}>
-              {accountStep === "details"
-                ? "Créez votre compte pour retrouver chaque jour votre sélection d’actualités."
-                : `Nous avons envoyé un code à 6 chiffres à ${accountEmail}.`}
+              {isLogin
+                ? "Connectez-vous avec votre nom d’utilisateur et votre mot de passe."
+                : accountStep === "details"
+                  ? "Confirmez votre e-mail ; vous choisirez ensuite un nom d’utilisateur et un mot de passe."
+                  : accountStep === "code"
+                    ? `Nous avons envoyé un code à 6 chiffres à ${accountEmail}.`
+                    : "Votre e-mail est vérifié. Définissez les identifiants à utiliser lors de vos prochaines connexions."}
             </Text>
 
-            {accountStep === "details" ? (
+            {isLogin ? (
+              <>
+                <Text style={styles.inputLabel}>NOM D’UTILISATEUR</Text>
+                <TextInput
+                  accessibilityLabel="Nom d’utilisateur"
+                  autoCapitalize="none"
+                  autoComplete="username"
+                  autoCorrect={false}
+                  onChangeText={setUsername}
+                  placeholder="ex. camille.martin"
+                  placeholderTextColor="#8490a5"
+                  returnKeyType="next"
+                  style={styles.textInput}
+                  value={username}
+                />
+                <Text style={styles.inputLabel}>MOT DE PASSE</Text>
+                <TextInput
+                  accessibilityLabel="Mot de passe"
+                  autoCapitalize="none"
+                  autoComplete="current-password"
+                  onChangeText={setPassword}
+                  onSubmitEditing={signIn}
+                  placeholder="Votre mot de passe"
+                  placeholderTextColor="#8490a5"
+                  returnKeyType="go"
+                  secureTextEntry
+                  style={styles.textInput}
+                  value={password}
+                />
+              </>
+            ) : accountStep === "details" ? (
               <>
                 <Text style={styles.inputLabel}>VOTRE NOM</Text>
                 <TextInput
@@ -388,7 +577,7 @@ export default function App() {
                   value={accountEmail}
                 />
               </>
-            ) : (
+            ) : accountStep === "code" ? (
               <>
                 <Text style={styles.inputLabel}>CODE DE VÉRIFICATION</Text>
                 <TextInput
@@ -403,9 +592,53 @@ export default function App() {
                   value={verificationCode}
                 />
               </>
+            ) : (
+              <>
+                <Text style={styles.inputLabel}>NOM D’UTILISATEUR</Text>
+                <TextInput
+                  accessibilityLabel="Choisir un nom d’utilisateur"
+                  autoCapitalize="none"
+                  autoComplete="username-new"
+                  autoCorrect={false}
+                  maxLength={24}
+                  onChangeText={setUsername}
+                  placeholder="3 à 24 caractères"
+                  placeholderTextColor="#8490a5"
+                  returnKeyType="next"
+                  style={styles.textInput}
+                  value={username}
+                />
+                <Text style={styles.inputLabel}>MOT DE PASSE (10 CARACTÈRES MINIMUM)</Text>
+                <TextInput
+                  accessibilityLabel="Créer un mot de passe d’au moins 10 caractères"
+                  autoCapitalize="none"
+                  autoComplete="new-password"
+                  onChangeText={setPassword}
+                  placeholder="Créer un mot de passe"
+                  placeholderTextColor="#8490a5"
+                  returnKeyType="next"
+                  secureTextEntry
+                  style={styles.textInput}
+                  value={password}
+                />
+                <Text style={styles.inputLabel}>CONFIRMER LE MOT DE PASSE</Text>
+                <TextInput
+                  accessibilityLabel="Confirmer le mot de passe"
+                  autoCapitalize="none"
+                  autoComplete="new-password"
+                  onChangeText={setPasswordConfirmation}
+                  onSubmitEditing={finishAccountCreation}
+                  placeholder="Saisir à nouveau le mot de passe"
+                  placeholderTextColor="#8490a5"
+                  returnKeyType="done"
+                  secureTextEntry
+                  style={styles.textInput}
+                  value={passwordConfirmation}
+                />
+              </>
             )}
 
-            {accountStep === "details" ? (
+            {isSignup && accountStep === "details" ? (
               <Pressable
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: consentAccepted }}
@@ -416,7 +649,7 @@ export default function App() {
                   {consentAccepted ? <Text style={styles.consentCheck}>✓</Text> : null}
                 </View>
                 <Text style={styles.consentText}>
-                  J’accepte que mon nom et mon e-mail vérifié soient enregistrés dans le Google Sheet de Briefly pour créer mon compte.
+                  J’accepte que mon nom, mon adresse e-mail vérifiée et mon nom d’utilisateur soient enregistrés dans la base de données Briefly. Mon mot de passe n’y est jamais enregistré en clair : seule son empreinte sécurisée est stockée. Seul le directeur du projet et son équipe autorisée peuvent consulter ces informations.
                 </Text>
               </Pressable>
             ) : null}
@@ -426,23 +659,44 @@ export default function App() {
             ) : null}
             <Pressable
               accessibilityRole="button"
-              disabled={accountBusy || (accountStep === "details" && !consentAccepted)}
-              onPress={accountStep === "details" ? sendAccountCode : confirmAccountCode}
+              disabled={accountBusy || (isSignup && accountStep === "details" && !consentAccepted)}
+              onPress={isLogin
+                ? signIn
+                : accountStep === "details"
+                  ? sendAccountCode
+                  : accountStep === "code"
+                    ? confirmAccountCode
+                    : finishAccountCreation}
               style={({ pressed }) => [
                 styles.primaryButton,
                 pressed && styles.articlePressed,
-                (accountBusy || (accountStep === "details" && !consentAccepted)) && styles.buttonDisabled,
+                (accountBusy || (isSignup && accountStep === "details" && !consentAccepted)) && styles.buttonDisabled,
               ]}
             >
               {accountBusy ? (
-                <ActivityIndicator color={COLORS.navy} />
+                <View style={styles.busyButtonContent}>
+                  <ActivityIndicator color={COLORS.navy} />
+                  <Text style={styles.busyButtonLabel}>
+                    {isLogin
+                      ? "Connexion sécurisée…"
+                      : accountStep === "credentials"
+                        ? "Création du compte…"
+                        : "Vérification en cours…"}
+                  </Text>
+                </View>
               ) : (
                 <Text style={styles.primaryButtonText}>
-                  {accountStep === "details" ? "Créer mon compte" : "Vérifier et continuer"}
+                  {isLogin
+                    ? "Se connecter"
+                    : accountStep === "details"
+                      ? "Continuer par e-mail"
+                      : accountStep === "code"
+                        ? "Vérifier l’e-mail"
+                        : "Créer mon compte"}
                 </Text>
               )}
             </Pressable>
-            {accountStep === "code" ? (
+            {isSignup && accountStep === "code" ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
@@ -455,8 +709,34 @@ export default function App() {
                 <Text style={styles.textButtonLabel}>Modifier mon e-mail</Text>
               </Pressable>
             ) : null}
+            {isSignup && accountStep === "credentials" ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setAccountStep("code");
+                  setVerificationToken("");
+                  setPassword("");
+                  setPasswordConfirmation("");
+                  setAccountError("");
+                }}
+                style={styles.textButton}
+              >
+                <Text style={styles.textButtonLabel}>Retour à la vérification</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => switchAuthMode(isLogin ? "signup" : "login")}
+              style={styles.textButton}
+            >
+              <Text style={styles.textButtonLabel}>
+                {isLogin ? "Pas encore de compte ? Créer un compte" : "Déjà un compte ? Se connecter"}
+              </Text>
+            </Pressable>
             <Text style={styles.privacyNote}>
-              Un code temporaire confirme votre adresse. Aucun mot de passe n’est demandé.
+              {isSignup
+                ? "Le mot de passe est stocké uniquement sous forme d’empreinte sécurisée."
+                : "Vos identifiants sont vérifiés par le service sécurisé Briefly."}
             </Text>
           </View>
           <Text style={styles.authFooter}>Votre journal, pensé pour vous.</Text>
@@ -470,55 +750,50 @@ export default function App() {
     loadNews();
   };
 
+  const openArticle = async (article) => {
+    if (!article?.url) {
+      Alert.alert("Article indisponible", "Le lien vers cet article n’est pas disponible.");
+      return;
+    }
+    try {
+      await WebBrowser.openBrowserAsync(article.url, {
+        toolbarColor: COLORS.navy,
+        controlsColor: COLORS.coral,
+      });
+    } catch {
+      Alert.alert("Ouverture impossible", "L’article Euronews n’a pas pu être ouvert.");
+    }
+  };
+
+  const visibleArticles = activeTab === "aujourdhui"
+    ? filterArticlesForDay(articles, currentDay)
+    : articles;
+
+  const tabs = [
+    { id: "aujourdhui", label: "Aujourd’hui", icon: "◷" },
+    { id: "une", label: "À la une", icon: "✦" },
+    { id: "continu", label: "En continu", icon: "≡" },
+  ];
+
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar style="light" backgroundColor={COLORS.navy} translucent={false} />
+      <StatusBar style="light" backgroundColor={COLORS.navy} translucent={false} hidden={false} />
       <View style={styles.newsHeader}>
         <View style={styles.headerBrand}>
           <Image source={logo} style={styles.headerLogo} accessible accessibilityLabel="Logo Briefly" />
-          <View>
-            <Text style={styles.headerWordmark}>Briefly</Text>
-            <Text style={styles.headerGreeting}>Bonjour, {account.name.split(" ")[0]}</Text>
-          </View>
+          <Text style={styles.headerWordmark}>Briefly</Text>
         </View>
         <View style={styles.headerActions}>
           <Text style={styles.headerDate}>{formattedToday()}</Text>
-          <View style={styles.headerButtons}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Se déconnecter"
-              onPress={signOut}
-              style={styles.logoutButton}
-            >
-              <Text style={styles.logoutButtonText}>Sortir</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Ouvrir le menu de compte"
-              onPress={() => setMenuVisible(true)}
-              style={styles.menuButton}
-            >
-              <Text style={styles.menuButtonText}>☰</Text>
-            </Pressable>
-          </View>
-        </View>
-      </View>
-      <View style={styles.tabBar} accessibilityRole="tablist">
-        {[
-          { id: "une", label: "À la une", icon: "✦" },
-          { id: "continu", label: "En continu", icon: "◷" },
-        ].map((tab) => (
           <Pressable
-            key={tab.id}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === tab.id }}
-            onPress={() => setActiveTab(tab.id)}
-            style={[styles.tabButton, activeTab === tab.id && styles.tabButtonActive]}
+            accessibilityRole="button"
+            accessibilityLabel="Ouvrir le menu de compte"
+            onPress={() => setMenuVisible(true)}
+            style={styles.menuButton}
           >
-            <Text style={[styles.tabIcon, activeTab === tab.id && styles.tabLabelActive]}>{tab.icon}</Text>
-            <Text style={[styles.tabLabel, activeTab === tab.id && styles.tabLabelActive]}>{tab.label}</Text>
+            <Text style={styles.menuButtonText}>☰</Text>
           </Pressable>
-        ))}
+        </View>
       </View>
       <ScrollView
         contentContainerStyle={styles.newsContent}
@@ -531,9 +806,19 @@ export default function App() {
           />
         }
       >
-        <Text style={styles.eyebrow}>LE JOURNAL DU JOUR</Text>
-        <Text style={styles.newsTitle} accessibilityRole="header">L’essentiel aujourd’hui.</Text>
-        <Text style={styles.newsIntro}>Les nouvelles importantes, réunies au même endroit.</Text>
+        <Text style={styles.eyebrow}>
+          {activeTab === "continu" ? "MISES À JOUR EN DIRECT" : "LE JOURNAL DU JOUR"}
+        </Text>
+        <Text style={styles.newsTitle} accessibilityRole="header">
+          {activeTab === "une" ? "À la une." : activeTab === "continu" ? "En continu." : "L’essentiel aujourd’hui."}
+        </Text>
+        <Text style={styles.newsIntro}>
+          {activeTab === "continu"
+            ? "Les dernières dépêches Euronews, actualisées automatiquement chaque minute."
+            : activeTab === "une"
+              ? "Découvrez les informations essentielles du moment."
+              : "Les nouvelles importantes publiées aujourd’hui, réunies au même endroit."}
+        </Text>
 
         {loading && articles.length === 0 ? (
           <View style={styles.stateCard} accessibilityLiveRegion="polite">
@@ -559,30 +844,40 @@ export default function App() {
           </View>
         ) : null}
 
-        {articles[0] ? (
-          <View key={articles[0].id} style={styles.featuredCard}>
-            {articles[0].imageUrl ? (
+        {visibleArticles[0] ? (
+          <View key={visibleArticles[0].id} style={styles.featuredCard}>
+            {visibleArticles[0].imageUrl ? (
               <Image
-                source={{ uri: articles[0].imageUrl }}
+                source={{ uri: visibleArticles[0].imageUrl }}
                 style={styles.featuredImage}
                 resizeMode="cover"
                 accessible
-                accessibilityLabel={`Image : ${articles[0].title}`}
+                accessibilityLabel={`Image : ${visibleArticles[0].title}`}
               />
             ) : null}
             <View style={styles.featuredBody}>
-              <Text style={styles.featuredKicker}>À LA UNE · EURONEWS</Text>
-              <Text style={styles.featuredTitle}>{articles[0].title}</Text>
-              {articles[0].summary ? (
-                <Text style={styles.articleSummary}>{articles[0].summary}</Text>
+              <Text style={styles.featuredKicker}>
+                {visibleArticles[0].source || "EURONEWS"} · {activeTab === "une" ? "À LA UNE" : "À LIRE"}
+              </Text>
+              <Text style={styles.featuredTitle}>{visibleArticles[0].title}</Text>
+              {visibleArticles[0].summary ? (
+                <Text style={styles.articleSummary}>{visibleArticles[0].summary}</Text>
               ) : null}
-              {articles[0].publishedAt ? (
-                <Text style={styles.articleDate}>{articles[0].publishedAt}</Text>
+              {visibleArticles[0].publishedAt ? (
+                <Text style={styles.articleDate}>{visibleArticles[0].publishedAt}</Text>
               ) : null}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Poser une question à Briflia sur ${articles[0].title}`}
-                onPress={() => openBriflia(articles[0])}
+                accessibilityLabel={`Voir les informations de ${visibleArticles[0].title}`}
+                onPress={() => setSelectedArticle(visibleArticles[0])}
+                style={({ pressed }) => [styles.articleLinkButton, pressed && styles.articlePressed]}
+              >
+                <Text style={styles.articleLink}>Voir les informations de l’article →</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Poser une question à Briflia sur ${visibleArticles[0].title}`}
+                onPress={() => openBriflia(visibleArticles[0])}
                 style={({ pressed }) => [styles.brifliaArticleButton, pressed && styles.articlePressed]}
               >
                 <Text style={styles.brifliaArticleButtonText}>✦ Demander à Briflia</Text>
@@ -591,7 +886,7 @@ export default function App() {
           </View>
         ) : null}
 
-        {activeTab === "continu" ? articles.slice(1).map((article) => (
+        {activeTab !== "une" ? visibleArticles.slice(1).map((article) => (
           <View key={article.id} style={styles.articleCard}>
             {article.source ? <Text style={styles.articleSource}>{article.source}</Text> : null}
             <Text style={styles.articleTitle}>{article.title}</Text>
@@ -599,6 +894,14 @@ export default function App() {
             {article.publishedAt ? (
               <Text style={styles.articleDate}>{article.publishedAt}</Text>
             ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Voir les informations de ${article.title}`}
+              onPress={() => setSelectedArticle(article)}
+              style={({ pressed }) => [styles.articleLinkButton, pressed && styles.articlePressed]}
+            >
+              <Text style={styles.articleLink}>Voir les informations de l’article →</Text>
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Poser une question à Briflia sur ${article.title}`}
@@ -613,6 +916,24 @@ export default function App() {
           {Platform.OS === "ios" ? "Une édition, chaque jour." : "L’essentiel, chaque jour."}
         </Text>
       </ScrollView>
+      <View style={styles.bottomNavigation} accessibilityRole="tablist">
+        {tabs.map((tab) => (
+          <Pressable
+            key={tab.id}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === tab.id }}
+            onPress={() => setActiveTab(tab.id)}
+            style={styles.bottomTab}
+          >
+            <Text style={[styles.bottomTabIcon, activeTab === tab.id && styles.bottomTabSelected]}>
+              {tab.icon}
+            </Text>
+            <Text style={[styles.bottomTabLabel, activeTab === tab.id && styles.bottomTabSelected]}>
+              {tab.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
       <Modal
         animationType="fade"
         onRequestClose={() => setMenuVisible(false)}
@@ -648,6 +969,14 @@ export default function App() {
             <Text style={styles.menuSectionLabel}>VOTRE JOURNAL</Text>
             <Pressable
               accessibilityRole="button"
+              onPress={() => { setActiveTab("aujourdhui"); setMenuVisible(false); }}
+              style={styles.menuItem}
+            >
+              <Text style={styles.menuItemIcon}>◷</Text>
+              <Text style={styles.menuItemText}>Aujourd’hui</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
               onPress={() => { setActiveTab("une"); setMenuVisible(false); }}
               style={styles.menuItem}
             >
@@ -668,6 +997,73 @@ export default function App() {
             </Pressable>
             <Text style={styles.menuVersion}>Briefly · L’essentiel, chaque jour</Text>
           </View>
+        </View>
+      </Modal>
+      <Modal
+        animationType="slide"
+        onRequestClose={() => setSelectedArticle(null)}
+        transparent
+        visible={Boolean(selectedArticle)}
+      >
+        <View style={styles.articleModalOverlay}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Fermer le détail de l’article"
+            onPress={() => setSelectedArticle(null)}
+            style={styles.menuScrim}
+          />
+          {selectedArticle ? (
+            <View style={styles.articleDetailPanel}>
+              <View style={styles.articleDetailHandle} />
+              <ScrollView contentContainerStyle={styles.articleDetailContent}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Fermer"
+                  onPress={() => setSelectedArticle(null)}
+                  style={styles.articleDetailClose}
+                >
+                  <Text style={styles.menuCloseText}>×</Text>
+                </Pressable>
+                {selectedArticle.imageUrl ? (
+                  <Image
+                    source={{ uri: selectedArticle.imageUrl }}
+                    style={styles.articleDetailImage}
+                    resizeMode="cover"
+                    accessible
+                    accessibilityLabel={`Image : ${selectedArticle.title}`}
+                  />
+                ) : null}
+                <Text style={styles.articleSource}>{selectedArticle.source || "EURONEWS"}</Text>
+                <Text style={styles.articleDetailTitle} accessibilityRole="header">
+                  {selectedArticle.title}
+                </Text>
+                {selectedArticle.publishedAt ? (
+                  <Text style={styles.articleDate}>{selectedArticle.publishedAt}</Text>
+                ) : null}
+                {selectedArticle.summary ? (
+                  <Text style={styles.articleDetailSummary}>{selectedArticle.summary}</Text>
+                ) : null}
+                <Text style={styles.articleDetailNote}>
+                  Pour lire le reportage complet et ses informations complémentaires, ouvrez l’article original dans cette vue intégrée Euronews.
+                </Text>
+                <Pressable
+                  accessibilityRole="link"
+                  onPress={() => openArticle(selectedArticle)}
+                  style={styles.articleOpenButton}
+                >
+                  <Text style={styles.articleOpenButtonText}>Lire l’article complet dans Briefly ↗</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Poser une question à Briflia sur ${selectedArticle.title}`}
+                  onPress={() => openBriflia(selectedArticle)}
+                  style={({ pressed }) => [styles.brifliaArticleButton, pressed && styles.articlePressed]}
+                >
+                  <Text style={styles.brifliaArticleButtonText}>✦ Demander à Briflia</Text>
+                </Pressable>
+              </ScrollView>
+            </View>
+          ) : null}
         </View>
       </Modal>
       <Modal
@@ -895,6 +1291,17 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "800",
   },
+  busyButtonContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+  busyButtonLabel: {
+    color: COLORS.navy,
+    fontSize: 14,
+    fontWeight: "700",
+  },
   buttonDisabled: {
     opacity: 0.65,
   },
@@ -1019,12 +1426,11 @@ const styles = StyleSheet.create({
     textUnderlineOffset: 3,
   },
   newsHeader: {
-    minHeight: 64,
+    minHeight: 70,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 14,
-    paddingVertical: 6,
+    paddingHorizontal: 22,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "#ffffff22",
   },
@@ -1032,59 +1438,34 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
+    gap: 9,
   },
   headerLogo: {
-    width: 32,
-    height: 32,
+    width: 48,
+    height: 48,
     borderRadius: 20,
   },
   headerWordmark: {
     color: COLORS.cream,
-    fontSize: 17,
+    fontSize: 21,
     fontWeight: "700",
     letterSpacing: -0.5,
   },
   headerDate: {
     flexShrink: 1,
     color: COLORS.muted,
-    fontSize: 11,
+    fontSize: 13,
     textTransform: "capitalize",
     textAlign: "right",
-  },
-  headerGreeting: {
-    marginTop: 1,
-    color: COLORS.muted,
-    fontSize: 10,
   },
   headerActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
-  },
-  headerButtons: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  logoutButton: {
-    minHeight: 38,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 10,
-    borderWidth: 1,
-    borderColor: "#ff5a3655",
-    borderRadius: 12,
-    backgroundColor: "#ff5a3618",
-  },
-  logoutButtonText: {
-    color: "#ff9b83",
-    fontSize: 11,
-    fontWeight: "700",
+    gap: 10,
   },
   menuButton: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
@@ -1097,41 +1478,35 @@ const styles = StyleSheet.create({
     fontSize: 21,
     lineHeight: 25,
   },
-  tabBar: {
+  bottomNavigation: {
     flexDirection: "row",
-    gap: 10,
-    paddingHorizontal: 22,
-    paddingVertical: 13,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#ffffff16",
+    justifyContent: "space-around",
+    paddingHorizontal: 12,
+    paddingTop: 9,
+    paddingBottom: Platform.OS === "ios" ? 9 : 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#ffffff26",
+    backgroundColor: "#101b31",
   },
-  tabButton: {
-    minHeight: 42,
-    flexDirection: "row",
+  bottomTab: {
+    flex: 1,
+    minHeight: 48,
     alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: "#ffffff20",
-    borderRadius: 14,
-    backgroundColor: COLORS.panel,
+    justifyContent: "center",
+    gap: 3,
   },
-  tabButtonActive: {
-    borderColor: COLORS.coral,
-    backgroundColor: COLORS.coral,
-  },
-  tabIcon: {
+  bottomTabIcon: {
     color: COLORS.muted,
-    fontSize: 15,
+    fontSize: 17,
     fontWeight: "700",
   },
-  tabLabel: {
+  bottomTabLabel: {
     color: COLORS.muted,
-    fontSize: 13,
+    fontSize: 11,
     fontWeight: "700",
   },
-  tabLabelActive: {
-    color: COLORS.navy,
+  bottomTabSelected: {
+    color: COLORS.coral,
   },
   newsContent: {
     flexGrow: 1,
@@ -1265,6 +1640,17 @@ const styles = StyleSheet.create({
     marginTop: 12,
     color: COLORS.muted,
     fontSize: 12,
+  },
+  articleLinkButton: {
+    minHeight: 42,
+    alignSelf: "flex-start",
+    justifyContent: "center",
+    marginTop: 7,
+  },
+  articleLink: {
+    color: COLORS.coral,
+    fontSize: 14,
+    fontWeight: "700",
   },
   brifliaArticleButton: {
     minHeight: 44,
@@ -1401,6 +1787,83 @@ const styles = StyleSheet.create({
     left: 21,
     color: "#7f8ba1",
     fontSize: 11,
+  },
+  articleModalOverlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "#050b16aa",
+  },
+  articleDetailPanel: {
+    maxHeight: "88%",
+    paddingTop: 10,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    borderColor: "#ffffff20",
+    backgroundColor: "#101b31",
+  },
+  articleDetailHandle: {
+    alignSelf: "center",
+    width: 42,
+    height: 4,
+    marginBottom: 8,
+    borderRadius: 4,
+    backgroundColor: "#ffffff50",
+  },
+  articleDetailContent: {
+    paddingHorizontal: 22,
+    paddingTop: 8,
+    paddingBottom: 30,
+  },
+  articleDetailClose: {
+    alignSelf: "flex-end",
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 8,
+    borderRadius: 13,
+    backgroundColor: COLORS.panel,
+  },
+  articleDetailImage: {
+    width: "100%",
+    height: 210,
+    marginBottom: 18,
+    borderRadius: 16,
+    backgroundColor: "#263653",
+  },
+  articleDetailTitle: {
+    marginTop: 9,
+    color: COLORS.cream,
+    fontSize: 25,
+    fontWeight: "800",
+    lineHeight: 33,
+  },
+  articleDetailSummary: {
+    marginTop: 18,
+    color: "#e1e4eb",
+    fontSize: 16,
+    lineHeight: 25,
+  },
+  articleDetailNote: {
+    marginTop: 18,
+    color: COLORS.muted,
+    fontSize: 13,
+    lineHeight: 20,
+  },
+  articleOpenButton: {
+    minHeight: 50,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 22,
+    paddingHorizontal: 18,
+    borderRadius: 14,
+    backgroundColor: COLORS.coral,
+  },
+  articleOpenButtonText: {
+    color: COLORS.navy,
+    fontSize: 15,
+    fontWeight: "800",
   },
   brifliaOverlay: {
     flex: 1,
