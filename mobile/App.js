@@ -191,7 +191,7 @@ export default function App() {
       ]).start();
     }
 
-    const timer = setTimeout(() => setShowIntro(false), 3500);
+    const timer = setTimeout(() => setShowIntro(false), 5000);
     return () => clearTimeout(timer);
   }, [logoOpacity, logoScale, reduceMotion, showIntro, titleOffset, titleOpacity]);
 
@@ -451,7 +451,7 @@ export default function App() {
           >
             <Text style={styles.wordmark} accessibilityRole="header">Briefly</Text>
             <View style={styles.accent} />
-            <Text style={styles.introGreeting}>Bonjour</Text>
+            <Text style={styles.introGreeting} accessibilityRole="header">Bonjour</Text>
             <Text style={styles.introTagline}>Toute l’actualité. À l’essentiel.</Text>
           </Animated.View>
           <Pressable
