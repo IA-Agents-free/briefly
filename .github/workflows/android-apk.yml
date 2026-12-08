@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Tag de Release (ex. briefly-v1.2.6)"
+        description: "Tag de Release (ex. briefly-v1.2.7)"
         required: true
-        default: "briefly-v1.2.6"
+        default: "briefly-v1.2.7"
 
 permissions:
   contents: write

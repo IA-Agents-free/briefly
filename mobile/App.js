@@ -21,7 +21,6 @@ import {
 import { StatusBar } from "expo-status-bar";
 import { ResizeMode, Video } from "expo-av";
 import * as SecureStore from "expo-secure-store";
-import * as WebBrowser from "expo-web-browser";
 import {
   createAccount,
   loginAccount,
@@ -750,21 +749,6 @@ export default function App() {
     loadNews();
   };
 
-  const openArticle = async (article) => {
-    if (!article?.url) {
-      Alert.alert("Article indisponible", "Le lien vers cet article n’est pas disponible.");
-      return;
-    }
-    try {
-      await WebBrowser.openBrowserAsync(article.url, {
-        toolbarColor: COLORS.navy,
-        controlsColor: COLORS.coral,
-      });
-    } catch {
-      Alert.alert("Ouverture impossible", "L’article Euronews n’a pas pu être ouvert.");
-    }
-  };
-
   const visibleArticles = activeTab === "aujourdhui"
     ? filterArticlesForDay(articles, currentDay)
     : articles;
@@ -773,6 +757,7 @@ export default function App() {
     { id: "aujourdhui", label: "Aujourd’hui", icon: "◷" },
     { id: "une", label: "À la une", icon: "✦" },
     { id: "continu", label: "En continu", icon: "≡" },
+    { id: "compte", label: "Compte", icon: "♙" },
   ];
 
   return (
@@ -797,15 +782,65 @@ export default function App() {
       </View>
       <ScrollView
         contentContainerStyle={styles.newsContent}
-        refreshControl={
+        refreshControl={activeTab !== "compte" ? (
           <RefreshControl
             refreshing={refreshing}
             onRefresh={refresh}
             tintColor={COLORS.coral}
             colors={[COLORS.coral]}
           />
-        }
+        ) : undefined}
       >
+        {activeTab === "compte" ? (
+          <>
+            <Text style={styles.eyebrow}>ESPACE PERSONNEL</Text>
+            <Text style={styles.newsTitle} accessibilityRole="header">Votre compte.</Text>
+            <Text style={styles.newsIntro}>Consultez vos informations et gérez votre session Briefly.</Text>
+
+            <View style={styles.accountProfileCard}>
+              <View style={styles.profileAvatar}>
+                <Text style={styles.profileAvatarText}>{account.name.charAt(0).toUpperCase()}</Text>
+              </View>
+              <View style={styles.accountProfileIdentity}>
+                <Text style={styles.accountProfileName}>{account.name}</Text>
+                <Text style={styles.accountProfileUsername}>@{account.username}</Text>
+              </View>
+            </View>
+
+            <View style={styles.accountSettingsCard}>
+              <Text style={styles.accountSettingsHeading}>INFORMATIONS DU COMPTE</Text>
+              <View style={styles.accountSettingRow}>
+                <Text style={styles.accountSettingLabel}>Nom</Text>
+                <Text style={styles.accountSettingValue}>{account.name}</Text>
+              </View>
+              <View style={styles.accountSettingDivider} />
+              <View style={styles.accountSettingRow}>
+                <Text style={styles.accountSettingLabel}>Nom d’utilisateur</Text>
+                <Text style={styles.accountSettingValue}>@{account.username}</Text>
+              </View>
+              <View style={styles.accountSettingDivider} />
+              <View style={styles.accountSettingRow}>
+                <Text style={styles.accountSettingLabel}>Adresse e-mail</Text>
+                <Text style={styles.accountSettingValue}>{account.email}</Text>
+              </View>
+            </View>
+
+            <View style={styles.accountSettingsCard}>
+              <Text style={styles.accountSettingsHeading}>SÉCURITÉ</Text>
+              <Text style={styles.accountSecurityCopy}>
+                Votre session est conservée dans le stockage sécurisé de cet appareil. Le mot de passe n’est pas stocké sur le téléphone.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={signOut}
+                style={styles.signOutButton}
+              >
+                <Text style={styles.signOutText}>Se déconnecter</Text>
+              </Pressable>
+            </View>
+          </>
+        ) : (
+          <>
         <Text style={styles.eyebrow}>
           {activeTab === "continu" ? "MISES À JOUR EN DIRECT" : "LE JOURNAL DU JOUR"}
         </Text>
@@ -859,7 +894,13 @@ export default function App() {
               <Text style={styles.featuredKicker}>
                 {visibleArticles[0].source || "EURONEWS"} · {activeTab === "une" ? "À LA UNE" : "À LIRE"}
               </Text>
-              <Text style={styles.featuredTitle}>{visibleArticles[0].title}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Lire le résumé de ${visibleArticles[0].title}`}
+                onPress={() => setSelectedArticle(visibleArticles[0])}
+              >
+                <Text style={styles.featuredTitle}>{visibleArticles[0].title}</Text>
+              </Pressable>
               {visibleArticles[0].summary ? (
                 <Text style={styles.articleSummary}>{visibleArticles[0].summary}</Text>
               ) : null}
@@ -872,7 +913,7 @@ export default function App() {
                 onPress={() => setSelectedArticle(visibleArticles[0])}
                 style={({ pressed }) => [styles.articleLinkButton, pressed && styles.articlePressed]}
               >
-                <Text style={styles.articleLink}>Voir les informations de l’article →</Text>
+                <Text style={styles.articleLink}>Lire le résumé dans Briefly →</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -889,7 +930,13 @@ export default function App() {
         {activeTab !== "une" ? visibleArticles.slice(1).map((article) => (
           <View key={article.id} style={styles.articleCard}>
             {article.source ? <Text style={styles.articleSource}>{article.source}</Text> : null}
-            <Text style={styles.articleTitle}>{article.title}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Lire le résumé de ${article.title}`}
+              onPress={() => setSelectedArticle(article)}
+            >
+              <Text style={styles.articleTitle}>{article.title}</Text>
+            </Pressable>
             {article.summary ? <Text style={styles.articleSummary}>{article.summary}</Text> : null}
             {article.publishedAt ? (
               <Text style={styles.articleDate}>{article.publishedAt}</Text>
@@ -900,7 +947,7 @@ export default function App() {
               onPress={() => setSelectedArticle(article)}
               style={({ pressed }) => [styles.articleLinkButton, pressed && styles.articlePressed]}
             >
-              <Text style={styles.articleLink}>Voir les informations de l’article →</Text>
+              <Text style={styles.articleLink}>Lire le résumé dans Briefly →</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -915,6 +962,8 @@ export default function App() {
         <Text style={styles.footerNote}>
           {Platform.OS === "ios" ? "Une édition, chaque jour." : "L’essentiel, chaque jour."}
         </Text>
+          </>
+        )}
       </ScrollView>
       <View style={styles.bottomNavigation} accessibilityRole="tablist">
         {tabs.map((tab) => (
@@ -992,8 +1041,14 @@ export default function App() {
               <Text style={styles.menuItemText}>En continu</Text>
             </Pressable>
             <View style={styles.menuDivider} />
-            <Pressable accessibilityRole="button" onPress={signOut} style={styles.signOutButton}>
-              <Text style={styles.signOutText}>Se déconnecter</Text>
+            <Text style={styles.menuSectionLabel}>VOTRE COMPTE</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => { setActiveTab("compte"); setMenuVisible(false); }}
+              style={styles.menuItem}
+            >
+              <Text style={styles.menuItemIcon}>♙</Text>
+              <Text style={styles.menuItemText}>Compte et paramètres</Text>
             </Pressable>
             <Text style={styles.menuVersion}>Briefly · L’essentiel, chaque jour</Text>
           </View>
@@ -1042,17 +1097,14 @@ export default function App() {
                 ) : null}
                 {selectedArticle.summary ? (
                   <Text style={styles.articleDetailSummary}>{selectedArticle.summary}</Text>
-                ) : null}
+                ) : (
+                  <Text style={styles.articleDetailSummary}>
+                    Aucun résumé supplémentaire n’est disponible dans les informations transmises par Euronews.
+                  </Text>
+                )}
                 <Text style={styles.articleDetailNote}>
-                  Pour lire le reportage complet et ses informations complémentaires, ouvrez l’article original dans cette vue intégrée Euronews.
+                  Ce résumé rassemble les informations disponibles dans le flux Euronews. Le texte intégral de l’article n’est pas reproduit dans Briefly.
                 </Text>
-                <Pressable
-                  accessibilityRole="link"
-                  onPress={() => openArticle(selectedArticle)}
-                  style={styles.articleOpenButton}
-                >
-                  <Text style={styles.articleOpenButtonText}>Lire l’article complet dans Briefly ↗</Text>
-                </Pressable>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Poser une question à Briflia sur ${selectedArticle.title}`}
@@ -1815,6 +1867,72 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 30,
   },
+  accountProfileCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 18,
+    borderWidth: 1,
+    borderColor: "#ffffff1c",
+    borderRadius: 18,
+    backgroundColor: COLORS.panel,
+  },
+  accountProfileIdentity: {
+    flex: 1,
+    marginLeft: 14,
+  },
+  accountProfileName: {
+    color: COLORS.cream,
+    fontSize: 18,
+    fontWeight: "700",
+  },
+  accountProfileUsername: {
+    marginTop: 4,
+    color: COLORS.muted,
+    fontSize: 13,
+  },
+  accountSettingsCard: {
+    marginTop: 16,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: "#ffffff1c",
+    borderRadius: 18,
+    backgroundColor: COLORS.panel,
+  },
+  accountSettingsHeading: {
+    marginBottom: 13,
+    color: COLORS.coral,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+  },
+  accountSettingRow: {
+    minHeight: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  accountSettingLabel: {
+    color: COLORS.muted,
+    fontSize: 13,
+  },
+  accountSettingValue: {
+    flexShrink: 1,
+    color: COLORS.cream,
+    fontSize: 13,
+    fontWeight: "600",
+    textAlign: "right",
+  },
+  accountSettingDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "#ffffff24",
+  },
+  accountSecurityCopy: {
+    marginBottom: 14,
+    color: COLORS.muted,
+    fontSize: 13,
+    lineHeight: 20,
+  },
   articleDetailClose: {
     alignSelf: "flex-end",
     width: 44,
@@ -1850,20 +1968,6 @@ const styles = StyleSheet.create({
     color: COLORS.muted,
     fontSize: 13,
     lineHeight: 20,
-  },
-  articleOpenButton: {
-    minHeight: 50,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 22,
-    paddingHorizontal: 18,
-    borderRadius: 14,
-    backgroundColor: COLORS.coral,
-  },
-  articleOpenButtonText: {
-    color: COLORS.navy,
-    fontSize: 15,
-    fontWeight: "800",
   },
   brifliaOverlay: {
     flex: 1,
